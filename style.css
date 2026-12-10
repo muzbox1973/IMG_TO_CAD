@@ -110,6 +110,11 @@ input[type=number] {
 .tool:hover { background: #1b2733; }
 .tool.on { background: #ffb547; color: #2a1a00; font-weight: 700; }
 .tool.act { font-size: 15px; padding: 3px 9px; }
+.tool:disabled { opacity: .35; cursor: not-allowed; }
+.tool:disabled:hover { background: transparent; }
+#nodesBtn { font-size: 12.5px; }
+.pdfnav { align-items: center; gap: 8px; }
+.pdfnav span { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 .tools .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .views[data-tool="erase"] canvas, .views[data-tool="line"] canvas, .views[data-tool="pin"] canvas, .views[data-tool="crop"] canvas, .views[data-tool="circle"] canvas, .views[data-tool="cline"] canvas, .views[data-tool="trim"] canvas, .views[data-tool="join"] canvas, .views[data-tool="delete"] canvas, .views[data-tool="area"] canvas, .views[data-tool="arc"] canvas, .views[data-tool="fillet"] canvas { cursor: crosshair; }
 .views[data-tool="brush"] canvas { cursor: none; }

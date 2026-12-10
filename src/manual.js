@@ -100,6 +100,11 @@ function overlap(a, b) {
 }
 
 // edits: { add: [rect], del: [[x,y]] }
+// 호가 영역 안에 완전히 들어가는지 (끝점·중간점 검사)
+function arcEndsIn(a, inB) {
+  for (let i = 0; i <= 8; i++) { const t = a.a0 + (a.sweep * i) / 8; if (!inB(a.cx + a.r * Math.cos(t), a.cy + a.r * Math.sin(t))) return false; }
+  return true;
+}
 export function applyEdits(res, edits) {
   if (!res) return res;
   const tol = Math.max(1.5, 1.2 * (res.info?.stroke || 1));
@@ -131,6 +136,17 @@ export function applyEdits(res, edits) {
       if (!f) continue;
       g.lines = g.lines.slice(); g.lines[i] = f.l1; g.lines[j] = f.l2;
       g.arcs = g.arcs.concat([{ ...f.arc, manual: true }]);
+      continue;
+    }
+    if (op.type === 'erase') {
+      // 영역 안에 완전히 들어간 도형 지우기 (PDF 벡터 모드의 영역 지우기)
+      const b = op.box, inB = (x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+      g = {
+        lines: g.lines.filter((l) => !(inB(l.x1, l.y1) && inB(l.x2, l.y2))),
+        arcs: g.arcs.filter((a) => !(inB(a.cx - a.r, a.cy - a.r) && inB(a.cx + a.r, a.cy + a.r)) && !arcEndsIn(a, inB)),
+        circles: g.circles.filter((c) => !(inB(c.cx - c.r, c.cy - c.r) && inB(c.cx + c.r, c.cy + c.r))),
+        rects: g.rects.filter((q) => !(inB(q.x0, q.y0) && inB(q.x1, q.y1))),
+      };
       continue;
     }
     if (op.type === 'trim' || op.type === 'delete') {

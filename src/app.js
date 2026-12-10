@@ -1,12 +1,14 @@
 import { toDXF } from './dxf.js';
 import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds, nearestLine, fillet, arc3 } from './manual.js';
 import { pick, arcEnds, rectEdges, rectTarget } from './cad.js';
+import { openPdf, isPdf, renderPage, extractVectors } from './pdf.js';
 
 const $ = (id) => document.getElementById(id);
 const cvSrc = $('cvSrc'), cvDst = $('cvDst');
 const views = $('views');
 
 const state = {
+  pdf: null, vec: null, mode: 'raster', // PDF 입력 (mode: vector | raster)
   work: null,                          // 편집 중인 원본 이미지 (canvas)
   name: 'drawing', res: null, removedCanvas: null, view: null, job: 0,
   dark: null,                          // 스냅용 어두움 맵 (work 기준, 편집 시 무효화)
@@ -41,7 +43,22 @@ function cloneCanvas(src, w = src.width, h = src.height) {
   return c;
 }
 
+function loadCanvas(c, name) {
+  state.original = c;
+  state.work = cloneCanvas(c);
+  state.name = (name || 'drawing').replace(/\.[^.]+$/, '');
+  state.view = null;
+  state.dark = null;
+  state.edits = newEdits();
+  state.undo = []; state.redo = [];
+  state.gridGuessed = false;
+  updateEditButtons();
+  updateModeUI();
+  $('drop').classList.add('hidden');
+  run();
+}
 function loadBlob(blob, name) {
+  state.pdf = null; state.vec = null; state.mode = 'raster';
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
@@ -50,22 +67,74 @@ function loadBlob(blob, name) {
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     g.drawImage(img, 0, 0);
-    state.original = c;
-    state.work = cloneCanvas(c);
-    state.name = (name || 'drawing').replace(/\.[^.]+$/, '');
-    state.view = null;
-    state.dark = null;
-    state.edits = newEdits();
-    state.undo = []; state.redo = [];
-    state.gridGuessed = false;
-    updateEditButtons();
-    $('drop').classList.add('hidden');
-    run();
+    loadCanvas(c, name);
   };
   img.onerror = () => alert('이미지를 읽을 수 없습니다.');
   img.src = url;
 }
-$('file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadBlob(f, f.name); e.target.value = ''; });
+function loadFile(f) { if (isPdf(f)) loadPdf(f); else loadBlob(f, f.name); }
+
+// ───────── PDF ─────────
+// 벡터 모드: PDF 안의 선·곡선을 그대로 도형으로 (글자는 PDF 에서 별도라 자동 제외)
+// 이미지 모드: 페이지를 이미지로 그려 기존 인식 과정에 넣음 (스캔 PDF 용)
+async function loadPdf(file) {
+  $('busy').hidden = false; $('busy').textContent = 'PDF 읽는 중…';
+  try {
+    const doc = await openPdf(await file.arrayBuffer());
+    state.pdf = { doc, n: doc.numPages, page: 1, name: file.name.replace(/\.[^.]+$/, ''), auto: true };
+    await showPdfPage(1);
+  } catch (err) {
+    console.error(err);
+    alert('PDF 를 읽을 수 없습니다: ' + err.message);
+  } finally { $('busy').textContent = '변환 중…'; }
+}
+async function showPdfPage(n) {
+  const P = state.pdf;
+  if (!P) return;
+  P.page = Math.max(1, Math.min(P.n, n));
+  $('busy').hidden = false; $('busy').textContent = `PDF ${P.page}/${P.n} 쪽 분석 중…`;
+  const page = await P.doc.getPage(P.page);
+  const { canvas, viewport } = await renderPage(page, 1800); // 이미지 인식 기준 해상도와 같게
+  let vec = null;
+  try { vec = await extractVectors(page, viewport); } catch (err) { console.warn('벡터 추출 실패', err); }
+  const nVec = vec ? vec.lines.length + vec.arcs.length + vec.circles.length + vec.rects.length : 0;
+  state.vec = nVec ? { ...vec, width: canvas.width, height: canvas.height } : null;
+  P.nVec = nVec;
+  // 처음 열 때만 자동 선택: 벡터가 충분하면 벡터, 아니면(스캔본) 이미지 인식
+  if (P.auto) { state.mode = nVec >= 10 ? 'vector' : 'raster'; P.auto = false; }
+  if (!state.vec) state.mode = 'raster';
+  loadCanvas(canvas, `${P.name}${P.n > 1 ? '_p' + P.page : ''}`);
+  toast(state.mode === 'vector' ? `PDF 벡터 ${nVec}개 도형을 읽었습니다` : (nVec ? 'PDF 를 이미지로 인식합니다' : '벡터가 없는 PDF(스캔본) — 이미지로 인식합니다'));
+}
+function updateModeUI() {
+  const P = state.pdf, vec = state.mode === 'vector';
+  $('pdfBox').hidden = !P;
+  if (P) {
+    $('pdfPage').textContent = `${P.page} / ${P.n}`;
+    $('pdfPrev').disabled = P.page <= 1; $('pdfNext').disabled = P.page >= P.n;
+    $('pdfModeVec').disabled = !state.vec;
+    $('pdfModeVec').checked = vec; $('pdfModeRas').checked = !vec;
+    $('pdfInfo').textContent = state.vec ? `벡터 도형 ${P.nVec}개 발견` : '벡터 도형 없음 (스캔본)';
+  }
+  // 벡터 모드에서는 이미지 자체를 바꾸는 도구 대신 오른쪽 CAD 도구 사용
+  for (const id of ['rotL', 'rotR']) $(id).disabled = vec;
+  document.querySelectorAll('#tools .tool[data-tool]').forEach((b) => {
+    const off = vec && ['brush', 'line', 'crop'].includes(b.dataset.tool);
+    b.disabled = off; b.title = b.title.replace(/ \(벡터 모드에서는 사용 안 함\)$/, '') + (off ? ' (벡터 모드에서는 사용 안 함)' : '');
+  });
+  for (const id of optIds) if ($(id)) $(id).disabled = vec;
+}
+$('pdfPrev').addEventListener('click', () => showPdfPage(state.pdf.page - 1));
+$('pdfNext').addEventListener('click', () => showPdfPage(state.pdf.page + 1));
+for (const id of ['pdfModeVec', 'pdfModeRas']) $(id).addEventListener('change', () => {
+  state.mode = $('pdfModeVec').checked ? 'vector' : 'raster';
+  if (['brush', 'line', 'crop'].includes(state.tool) && state.mode === 'vector') setTool('pan');
+  state.edits = newEdits(); state.undo = []; state.redo = []; state.gridGuessed = false;
+  state.work = cloneCanvas(state.original);
+  updateEditButtons(); updateModeUI(); run();
+});
+
+$('file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ''; });
 $('sample').addEventListener('click', async () => {
   const r = await fetch('samples/connector.png');
   loadBlob(await r.blob(), 'connector.png');
@@ -95,7 +164,7 @@ $('pasteBtn').addEventListener('click', async () => {
   e.preventDefault(); $('drop').classList.remove('over');
   if (state.work) $('drop').classList.add('hidden');
 }));
-views.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) loadBlob(f, f.name); });
+views.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && (f.type.startsWith('image/') || isPdf(f))) loadFile(f); });
 
 // ───────── 설정 ─────────
 const optIds = ['threshold', 'mergeGap', 'tolerance', 'joinGap', 'removeAnnotations', 'removeText', 'detectRects', 'fitArcs', 'straighten'];
@@ -146,6 +215,21 @@ async function run() {
   $('busy').hidden = false;
   // 표시 갱신 기회만 주고 진행 (rAF 는 백그라운드 탭에서 멈추므로 사용하지 않음)
   await new Promise((r) => setTimeout(r, 30));
+  if (state.mode === 'vector' && state.vec) {
+    const t0 = performance.now(), v = state.vec, L = (x) => ({ ...x, layer: 'OUTLINE' });
+    state.res = {
+      width: v.width, height: v.height,
+      lines: v.lines.map(L), arcs: v.arcs.map(L), circles: v.circles.map(L), rects: v.rects.map(L),
+      balloons: [], removed: new Uint8Array(1), maskW: 1, maskH: 1,
+      info: { threshold: 0, stroke: 1, k: 1, ms: Math.round(performance.now() - t0), vector: true },
+    };
+    state.removedCanvas = null;
+    $('busy').hidden = true;
+    $('download').disabled = false;
+    if (!state.gridGuessed) { fillGridInputs(guessGrid(state.res)); state.gridGuessed = true; }
+    updateStats(); draw();
+    return;
+  }
   const { data, k } = rasterize(state.work);
   const payload = { img: { width: data.width, height: data.height, data: data.data }, k, opts: opts(), id };
   let res;
@@ -235,7 +319,8 @@ function updateStats() {
     ['핀 사각형', extra ? `${pins} (${extra})` : pins],
     ['기타 사각형', r.rects.length - pins],
     ['제거된 원문자', r.balloons.length],
-    ['선 두께 추정', r.info.stroke.toFixed(2) + ' px'],
+    ['끊긴 끝점', freeEnds(r).length],
+    r.info.vector ? ['입력', 'PDF 벡터'] : ['선 두께 추정', r.info.stroke.toFixed(2) + ' px'],
     ['처리 시간', r.info.ms + ' ms'],
   ];
   $('stats').innerHTML = rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join('');
@@ -299,7 +384,7 @@ $('resetEdits').addEventListener('click', () => {
 
 // ───────── 도구 ─────────
 const HINTS = {
-  pan: '이동 · 휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 · 단축키 V E B L P C R',
+  pan: '이동 · 휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 · N: 끝점 표시 · 단축키 V E B L P C R',
   erase: '영역 지우기 · 지울 부분을 드래그하면 흰색으로 지우고 다시 변환합니다 · Esc: 이동 도구',
   brush: '지우개 · 문지르면 지워집니다. 크기는 왼쪽 [지우개 크기] · Esc: 이동 도구',
   line: '선 그리기 · 끊긴 선을 드래그로 이어 그립니다 (수평/수직 자동 맞춤) · Esc: 이동 도구',
@@ -316,6 +401,7 @@ const HINTS = {
 };
 function setTool(t) {
   if (t !== 'pan' && !state.res) { toast('먼저 이미지를 불러오세요'); return; }
+  if (state.mode === 'vector' && ['brush', 'line', 'crop'].includes(t)) { toast('PDF 벡터 모드에서는 오른쪽 CAD 도구를 쓰세요'); return; }
   state.tool = t;
   state.pick = [];
   views.dataset.tool = t;
@@ -351,6 +437,11 @@ function normBox(a, b) {
 
 function eraseBox(a, b) {
   const r = normBox(a, b);
+  if (state.mode === 'vector') {
+    // 벡터 모드: 영역 안에 완전히 들어간 도형을 지움
+    commitOp({ type: 'erase', box: r }, '영역 안의 도형을 지웠습니다', '영역 안에 완전히 들어간 도형이 없습니다');
+    return;
+  }
   begin(true);
   const g = workCtx();
   g.fillStyle = '#fff';
@@ -534,7 +625,8 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { state.draft = null; if (state.pick && state.pick.length) { state.pick = []; draw(); return; } setTool('pan'); return; }
   const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area', d: 'cline', t: 'trim', j: 'join', x: 'delete', delete: 'delete' };
   if (map[key]) setTool(map[key]);
-  if (key === 'r') rotate(1);
+  if (key === 'r' && state.mode !== 'vector') rotate(1);
+  if (key === 'n') $('nodesBtn').click();
 });
 
 // ───────── 핀 배열 자동 추가 ─────────
@@ -767,13 +859,65 @@ function draw() {
   for (const q of r.rects) g.rect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
   g.stroke();
   if ($('showNodes').checked) {
-    g.fillStyle = '#ffb547';
+    // 끝점: 이어진 끝은 주황 작은 점, 끊긴 끝(아무것에도 닿지 않음)은 빨간 원
     const d = 2.2 / v.s;
+    g.fillStyle = '#ffb547';
     for (const l of r.lines) { g.fillRect(l.x1 - d, l.y1 - d, 2 * d, 2 * d); g.fillRect(l.x2 - d, l.y2 - d, 2 * d, 2 * d); }
+    for (const a of r.arcs) for (const p of arcEnds(a)) g.fillRect(p[0] - d, p[1] - d, 2 * d, 2 * d);
+    g.strokeStyle = '#ff4d6d'; g.lineWidth = 2 / v.s;
+    g.beginPath();
+    for (const p of freeEnds(r)) { g.moveTo(p[0] + 6 / v.s, p[1]); g.arc(p[0], p[1], 6 / v.s, 0, Math.PI * 2); }
+    g.stroke();
   }
   drawOverlay(g, r, v);
   g.restore();
 }
+
+// 끊긴 끝점: 다른 어떤 도형에도 닿지 않는 선·호 끝 (격자로 빠르게 찾음, 결과는 도면·편집별로 기억)
+let feMemo = { key: null, pts: [] };
+function freeEnds(r) {
+  const key = state.res && JSON.stringify(state.edits) + '|' + r.lines.length + '|' + r.arcs.length + '|' + r.rects.length;
+  if (feMemo.res === state.res && feMemo.key === key) return feMemo.pts;
+  const tol = Math.max(0.75, 0.6 * (r.info?.stroke || 1));
+  const C = 24, cells = new Map();
+  const put = (x0, y0, x1, y1, e) => {
+    for (let cx = Math.floor((x0 - tol) / C); cx <= Math.floor((x1 + tol) / C); cx++)
+      for (let cy = Math.floor((y0 - tol) / C); cy <= Math.floor((y1 + tol) / C); cy++) {
+        const k = cx + ',' + cy; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e);
+      }
+  };
+  const segs = [];
+  const addSeg = (s) => { segs.push(s); put(Math.min(s.x1, s.x2), Math.min(s.y1, s.y2), Math.max(s.x1, s.x2), Math.max(s.y1, s.y2), s); };
+  for (const l of r.lines) addSeg({ x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2, src: l });
+  for (const q of r.rects) for (const e of rectEdges(q)) addSeg({ ...e, src: q });
+  for (const a of r.arcs) put(a.cx - a.r, a.cy - a.r, a.cx + a.r, a.cy + a.r, { arc: a, src: a });
+  for (const c of r.circles) put(c.cx - c.r, c.cy - c.r, c.cx + c.r, c.cy + c.r, { circ: c, src: c });
+  const T = 2 * Math.PI, nm = (v) => ((v % T) + T) % T;
+  const dist = (e, p) => {
+    if (e.circ) return Math.abs(Math.hypot(p[0] - e.circ.cx, p[1] - e.circ.cy) - e.circ.r);
+    if (e.arc) {
+      const a = e.arc, ang = Math.atan2(p[1] - a.cy, p[0] - a.cx);
+      const off = a.sweep >= 0 ? nm(ang - a.a0) : nm(a.a0 - ang);
+      if (off <= Math.abs(a.sweep) + 1e-6) return Math.abs(Math.hypot(p[0] - a.cx, p[1] - a.cy) - a.r);
+      return Math.min(...arcEnds(a).map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+    }
+    const dx = e.x2 - e.x1, dy = e.y2 - e.y1, L2 = dx * dx + dy * dy || 1e-12;
+    const t = Math.max(0, Math.min(1, ((p[0] - e.x1) * dx + (p[1] - e.y1) * dy) / L2));
+    return Math.hypot(e.x1 + t * dx - p[0], e.y1 + t * dy - p[1]);
+  };
+  const out = [];
+  const chk = (self, p) => {
+    const list = cells.get(Math.floor(p[0] / C) + ',' + Math.floor(p[1] / C)) || [];
+    if (!list.some((e) => e.src !== self && dist(e, p) <= tol)) out.push(p);
+  };
+  for (const l of r.lines) { chk(l, [l.x1, l.y1]); chk(l, [l.x2, l.y2]); }
+  for (const a of r.arcs) for (const p of arcEnds(a)) chk(a, p);
+  feMemo = { res: state.res, key, pts: out };
+  return out;
+}
+$('nodesBtn').addEventListener('click', () => { $('showNodes').checked = !$('showNodes').checked; syncNodesBtn(); draw(); });
+$('showNodes').addEventListener('change', syncNodesBtn);
+function syncNodesBtn() { $('nodesBtn').classList.toggle('on', $('showNodes').checked); }
 
 function toImage(cv, e) {
   const rc = cv.getBoundingClientRect(), v = state.view;

@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- 개인정보 보호: 이 사이트 밖으로는 어떤 요청도 보낼 수 없음 (업로드한 파일·결과는 브라우저 안에서만 처리) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta name="referrer" content="no-referrer" />
 <title>IMG → DXF 변환기</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111a24'/><path d='M7 23V9h18v14z M11 13h4v6h-4z M17 13h4v6h-4z' fill='none' stroke='%2337e2a0' stroke-width='2'/></svg>" />
 <link rel="stylesheet" href="style.css" />
@@ -11,7 +14,7 @@
 <header class="top">
   <div class="brand"><span class="logo">⌗</span> IMG <span class="arrow">→</span> DXF</div>
   <div class="actions">
-    <label class="btn"><input id="file" type="file" accept="image/*" hidden />이미지 열기</label>
+    <label class="btn"><input id="file" type="file" accept="image/*,application/pdf,.pdf" hidden />이미지·PDF 열기</label>
     <button id="pasteBtn" class="btn" title="복사한 이미지를 붙여넣기 (Ctrl+V)">클립보드 붙여넣기</button>
     <button id="sample" class="btn ghost">샘플 불러오기</button>
     <button id="download" class="btn primary" disabled>DXF 다운로드</button>
@@ -20,6 +23,19 @@
 
 <main class="layout">
   <aside class="panel">
+    <section id="pdfBox" hidden>
+      <h3>PDF</h3>
+      <div class="btnrow pdfnav">
+        <button id="pdfPrev" class="btn sm" title="이전 쪽">◀</button>
+        <span id="pdfPage">1 / 1</span>
+        <button id="pdfNext" class="btn sm" title="다음 쪽">▶</button>
+      </div>
+      <label class="check"><input id="pdfModeVec" type="radio" name="pdfMode" checked /> 벡터 그대로 (CAD 에서 내보낸 PDF)</label>
+      <label class="check"><input id="pdfModeRas" type="radio" name="pdfMode" /> 이미지로 인식 (스캔 PDF)</label>
+      <div class="hint" id="pdfInfo"></div>
+      <div class="hint">벡터 모드: PDF 의 선·곡선·사각형을 그대로 가져오고 글자는 제외합니다. 필요 없는 부분은 [영역 지우기]로 드래그하면 그 안의 도형이 지워집니다.</div>
+    </section>
+
     <section>
       <h3>인식 설정</h3>
       <label class="row">
@@ -144,13 +160,15 @@
         <span class="sep"></span>
         <button class="tool act" id="cadUndo" title="되돌리기 (Ctrl+Z)">↶</button>
         <button class="tool act" id="cadRedo" title="다시 (Ctrl+Y)">↷</button>
+        <span class="sep"></span>
+        <button class="tool act" id="nodesBtn" title="끝점 표시 (N): 선·호 끝점을 점으로, 끊긴 끝점은 빨간 원으로 표시">◉ 끝점</button>
       </div>
       <canvas id="cvDst"></canvas>
     </div>
     <div class="drop" id="drop">
       <div>
-        <strong>이미지를 여기에 끌어다 놓거나</strong>
-        <span>복사한 이미지는 Ctrl+V 또는 [클립보드 붙여넣기] · 파일은 [이미지 열기]</span>
+        <strong>이미지나 PDF 를 여기에 끌어다 놓거나</strong>
+        <span>이미지·PDF 파일 · 복사한 이미지는 Ctrl+V 또는 [클립보드 붙여넣기] · 파일은 [이미지·PDF 열기]</span>
       </div>
     </div>
     <div class="busy" id="busy" hidden>변환 중…</div>
