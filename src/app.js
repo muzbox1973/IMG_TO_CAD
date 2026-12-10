@@ -101,7 +101,7 @@ async function showPdfPage(n) {
   state.vec = nVec ? { ...vec, width: canvas.width, height: canvas.height } : null;
   P.nVec = nVec;
   // 처음 열 때만 자동 선택: 벡터가 충분하면 벡터, 아니면(스캔본) 이미지 인식
-  if (P.auto) { state.mode = nVec >= 10 ? 'vector' : 'raster'; P.auto = false; }
+  if (P.auto) { state.mode = nVec >= 3 ? 'vector' : 'raster'; P.auto = false; }
   if (!state.vec) state.mode = 'raster';
   loadCanvas(canvas, `${P.name}${P.n > 1 ? '_p' + P.page : ''}`);
   toast(state.mode === 'vector' ? `PDF 벡터 ${nVec}개 도형을 읽었습니다` : (nVec ? 'PDF 를 이미지로 인식합니다' : '벡터가 없는 PDF(스캔본) — 이미지로 인식합니다'));
