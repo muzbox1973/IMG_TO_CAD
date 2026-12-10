@@ -1,5 +1,6 @@
 import { toDXF } from './dxf.js';
 import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds, nearestLine, fillet, arc3 } from './manual.js';
+import { pick, arcEnds, rectEdges } from './cad.js';
 
 const $ = (id) => document.getElementById(id);
 const cvSrc = $('cvSrc'), cvDst = $('cvDst');
@@ -15,7 +16,7 @@ const state = {
   draft: null,                         // 드래그 중 미리보기 {kind, a, b}
   hover: null,                         // 지우개 커서 위치
 };
-function newEdits() { return { add: [], del: [], grid: null, area: null, circles: [], arcs: [], fillets: [] }; }
+function newEdits() { return { add: [], del: [], grid: null, area: null, ops: [] }; }
 const final = () => applyEdits(state.res, state.edits);
 if (location.hostname === "localhost") window.__state = state; // 개발용 점검
 
@@ -279,6 +280,8 @@ const redo = () => restore(state.redo, state.undo);
 function updateEditButtons() {
   $('undoEdit').disabled = !state.undo.length;
   $('redoEdit').disabled = !state.redo.length;
+  $('cadUndo').disabled = !state.undo.length;
+  $('cadRedo').disabled = !state.redo.length;
   $('resetEdits').disabled = !state.undo.length;
   $('gridClear').disabled = !state.edits.grid && !state.edits.area;
 }
@@ -305,6 +308,10 @@ const HINTS = {
   area: '핀 영역 · 핀을 넣을 빈 영역을 드래그하면 연한 파란 사각형으로 표시되고, 왼쪽 [핀 구멍 배열]이 그 높이(세로 가운데)에 외곽 폭 가운데 정렬로 놓입니다 · Esc: 이동 도구',
   circle: '원 · 중심에서 바깥으로 드래그하면 결과 도면에 원이 추가됩니다 (선 끝점에 자동 맞춤) · Esc: 이동 도구',
   arc: '호 · 시작점 → 경유점 → 끝점을 차례로 클릭합니다 · Esc: 취소',
+  cline: 'CAD 선 · 드래그로 결과 도면에 선을 그립니다 (끝점·수평/수직 자동 맞춤) · Esc: 이동 도구',
+  trim: '트림 · 잘라낼 부분을 클릭하면 다른 선과 만나는 점 사이(또는 끝까지)가 잘립니다 · Esc: 이동 도구',
+  join: '잇기 · 끊어진 두 부분을 차례로 클릭하면 한 줄로 합치거나 모서리로 만나게 이어 줍니다 · Esc: 취소',
+  delete: '삭제 · 지울 선·호·원·사각형을 클릭합니다 · Esc: 이동 도구',
   fillet: '모서리 라운드 · 둥글게 할 선 두 개를 차례로 클릭합니다 (남길 쪽을 클릭). 반지름은 왼쪽 [라운드 반지름] · Esc: 취소',
 };
 function setTool(t) {
@@ -419,7 +426,7 @@ function clickPin(p) {
 }
 
 // ───────── 벡터 그리기 (원 · 호 · 모서리 라운드) — 결과 도면에 바로 반영 ─────────
-const vecTools = new Set(['circle', 'arc', 'fillet']);
+const vecTools = new Set(['circle', 'arc', 'fillet', 'cline', 'trim', 'join', 'delete']);
 function snapPt(p) {
   if (!$('snapPt').checked || !state.res || !state.view) return p;
   const r = final(), lim = 9 / state.view.s;
@@ -438,7 +445,7 @@ function addCircle(c, p) {
   const r = Math.hypot(p[0] - c[0], p[1] - c[1]);
   if (r < 1) return;
   begin(false);
-  state.edits.circles.push({ cx: c[0], cy: c[1], r, layer: 'OUTLINE' });
+  state.edits.ops.push({ type: 'circle', cx: c[0], cy: c[1], r });
   afterEdit(false);
 }
 function clickArc(p) {
@@ -448,7 +455,7 @@ function clickArc(p) {
   state.pick = [];
   if (!a) { toast('세 점이 한 줄 위에 있어 호를 만들 수 없습니다'); draw(); return; }
   begin(false);
-  state.edits.arcs.push(a);
+  state.edits.ops.push({ type: 'arc', cx: a.cx, cy: a.cy, r: a.r, a0: a.a0, sweep: a.sweep });
   afterEdit(false);
 }
 function clickFillet(p) {
@@ -467,11 +474,55 @@ function clickFillet(p) {
   const out = fillet(lines[i1], lines[i2], r, first, p);
   if (!out) { toast('라운드를 만들 수 없습니다 (평행한 선이거나 반지름이 선보다 큽니다)'); draw(); return; }
   begin(false);
-  state.edits.fillets.push({ p1: first, p2: p, r });
+  state.edits.ops.push({ type: 'fillet', p1: first, p2: p, r, tol: lim });
   afterEdit(false);
   toast('모서리를 라운드 처리했습니다');
 }
 $('filletR').addEventListener('keydown', (e) => e.stopPropagation());
+
+// 작업 하나를 시험 적용해 결과가 바뀔 때만 확정 (안 바뀌면 안내)
+const geomKey = (r) => JSON.stringify([r.lines, r.arcs, r.circles, r.rects]);
+function commitOp(op, okMsg, failMsg) {
+  const before = geomKey(final());
+  state.edits.ops.push(op);
+  const changed = geomKey(final()) !== before;
+  state.edits.ops.pop();
+  if (!changed) { toast(failMsg); draw(); return false; }
+  begin(false);
+  state.edits.ops.push(op);
+  afterEdit(false);
+  if (okMsg) toast(okMsg);
+  return true;
+}
+const pickTol = () => 12 / state.view.s;
+function addCLine(a, b) {
+  b = snapPt(lineEnd(a, b));
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1) return;
+  begin(false);
+  state.edits.ops.push({ type: 'line', a, b });
+  afterEdit(false);
+}
+function clickTrim(p) {
+  if (!pick(final(), p, pickTol())) { toast('잘라낼 선·호·원을 클릭하세요'); return; }
+  commitOp({ type: 'trim', p, tol: pickTol() }, '', '다른 선과 만나는 점이 없어 자를 수 없습니다 (지우려면 ✕ 삭제)');
+}
+function clickDelete(p) {
+  if (!pick(final(), p, pickTol())) { toast('지울 개체를 클릭하세요'); return; }
+  commitOp({ type: 'delete', p, tol: pickTol() }, '', '지울 수 없습니다');
+}
+function clickJoin(p) {
+  const sel = pick(final(), p, pickTol(), ['lines', 'arcs']);
+  if (!sel) { toast('이을 선(또는 호)을 클릭하세요'); return; }
+  if (!state.pick.length) { state.pick = [p]; draw(); return; }
+  const first = state.pick[0];
+  state.pick = [];
+  const s1 = pick(final(), first, pickTol(), ['lines', 'arcs']);
+  if (s1 && s1.kind === sel.kind && s1.i === sel.i) { toast('다른 선을 두 번째로 클릭하세요'); draw(); return; }
+  const jtol = Math.max(3, 1.5 * (state.res?.info?.stroke || 2));
+  commitOp({ type: 'join', p1: first, p2: p, tol: pickTol(), jtol }, '두 부분을 이었습니다', '이을 수 없습니다');
+}
+$('cadUndo').addEventListener('click', () => undo());
+$('cadRedo').addEventListener('click', () => redo());
 
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
@@ -480,7 +531,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { state.draft = null; if (state.pick && state.pick.length) { state.pick = []; draw(); return; } setTool('pan'); return; }
-  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area' };
+  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area', d: 'cline', t: 'trim', j: 'join', x: 'delete', delete: 'delete' };
   if (map[key]) setTool(map[key]);
   if (key === 'r') rotate(1);
 });
@@ -591,7 +642,7 @@ function drawOverlay(g, r, v) {
     g.setLineDash([]);
   }
   const d = state.draft;
-  if (d && d.kind !== 'circle') {
+  if (d && d.kind !== 'circle' && d.kind !== 'cline') {
     g.lineWidth = 1.5 / v.s;
     if (d.kind === 'line') {
       const b = lineEnd(d.a, d.b);
@@ -621,8 +672,29 @@ function drawOverlay(g, r, v) {
     g.beginPath();
     for (const c of r.circles) if (c.manual) { g.moveTo(c.cx + c.r, c.cy); g.arc(c.cx, c.cy, c.r, 0, Math.PI * 2); }
     for (const a of r.arcs) if (a.manual) { g.moveTo(a.cx + a.r * Math.cos(a.a0), a.cy + a.r * Math.sin(a.a0)); g.arc(a.cx, a.cy, a.r, a.a0, a.a0 + a.sweep, a.sweep < 0); }
+    for (const l of r.lines) if (l.manual) { g.moveTo(l.x1, l.y1); g.lineTo(l.x2, l.y2); }
     g.stroke();
     const lim = 12 / v.s;
+    // 트림·삭제·잇기: 마우스 아래 개체 강조
+    const hlEnt = (sel, col, w) => {
+      if (!sel) return;
+      const e = r[sel.kind][sel.i];
+      g.strokeStyle = col; g.lineWidth = w / v.s; g.beginPath();
+      if (sel.kind === 'lines') { g.moveTo(e.x1, e.y1); g.lineTo(e.x2, e.y2); }
+      else if (sel.kind === 'arcs') { const [p0] = arcEnds(e); g.moveTo(p0[0], p0[1]); g.arc(e.cx, e.cy, e.r, e.a0, e.a0 + e.sweep, e.sweep < 0); }
+      else if (sel.kind === 'circles') { g.moveTo(e.cx + e.r, e.cy); g.arc(e.cx, e.cy, e.r, 0, Math.PI * 2); }
+      else for (const ed of rectEdges(e)) { g.moveTo(ed.x1, ed.y1); g.lineTo(ed.x2, ed.y2); }
+      g.stroke();
+    };
+    if ((t === 'trim' || t === 'delete') && state.hover) hlEnt(pick(r, state.hover, lim), t === 'trim' ? 'rgba(255,77,109,.9)' : 'rgba(255,77,109,.6)', 3);
+    if (t === 'join') {
+      if (state.hover) hlEnt(pick(r, state.hover, lim, ['lines', 'arcs']), 'rgba(255,181,71,.8)', 3);
+      if (state.pick.length) hlEnt(pick(r, state.pick[0], lim, ['lines', 'arcs']), '#ff4d6d', 3);
+    }
+    if (t === 'cline' && state.draft && state.draft.kind === 'cline') {
+      const b = snapPt(lineEnd(state.draft.a, state.draft.b));
+      g.strokeStyle = '#ff4d6d'; g.lineWidth = 1.5 / v.s; g.beginPath(); g.moveTo(state.draft.a[0], state.draft.a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    }
     if (t === 'fillet') {
       const hl = (pt, col) => { const i = nearestLine(r.lines, pt, -1, lim); if (i < 0) return; const l = r.lines[i]; g.strokeStyle = col; g.lineWidth = 3 / v.s; g.beginPath(); g.moveTo(l.x1, l.y1); g.lineTo(l.x2, l.y2); g.stroke(); };
       if (state.hover) hl(state.hover, 'rgba(255,181,71,.8)');
@@ -642,7 +714,7 @@ function drawOverlay(g, r, v) {
     if (t === 'circle' && state.draft && state.draft.kind === 'circle') {
       const c = state.draft.a, rr = Math.hypot(state.draft.b[0] - c[0], state.draft.b[1] - c[1]);
       g.strokeStyle = '#ff4d6d'; g.lineWidth = 1.5 / v.s; g.beginPath(); g.arc(c[0], c[1], rr, 0, Math.PI * 2); g.stroke(); dot(c);
-    } else if (t === 'circle' && state.hover) dot(snapPt(state.hover));
+    } else if ((t === 'circle' || t === 'cline') && state.hover && !state.draft) dot(snapPt(state.hover));
   }
   if (t === 'brush' && state.hover) {
     g.lineWidth = 1 / v.s; g.strokeStyle = '#ff4d6d';
@@ -715,7 +787,7 @@ for (const cv of [cvSrc, cvDst]) {
     cv.setPointerCapture(e.pointerId);
     let p = toImage(cv, e);
     const editing = e.button === 0 && state.tool !== 'pan' && state.res;
-    if (editing && state.tool === 'circle') p = snapPt(p);
+    if (editing && (state.tool === 'circle' || state.tool === 'cline')) p = snapPt(p);
     drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, editing, a: p };
     if (editing && state.tool === 'brush') { begin(true); state.brushLast = null; brushTo(p); draw(); }
   });
@@ -746,6 +818,10 @@ for (const cv of [cvSrc, cvDst]) {
     else if (t === 'arc') { if (moved < 5) clickArc(p); }
     else if (t === 'fillet') { if (moved < 5) clickFillet(p); }
     else if (t === 'circle') { if (moved >= 5) addCircle(d.a, snapPt(p)); }
+    else if (t === 'cline') { if (moved >= 5) addCLine(d.a, p); }
+    else if (t === 'trim') { if (moved < 5) clickTrim(p); }
+    else if (t === 'delete') { if (moved < 5) clickDelete(p); }
+    else if (t === 'join') { if (moved < 5) clickJoin(p); }
     else if (moved >= 5) {
       if (t === 'erase') eraseBox(d.a, p);
       else if (t === 'line') drawLine(d.a, p);

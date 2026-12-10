@@ -1,5 +1,6 @@
 // 핀 구멍 수동 지정: 사용자가 그린 박스를 벽 중심선에 스냅하고, 자동 결과에 반영한다.
 // 모든 좌표는 원본 이미지 픽셀(y 아래 방향).
+import { pick, trim, join, remove } from './cad.js';
 
 // 원본 이미지의 어두움(0=흰색, 1=검정) 배열
 export function darknessOf(img) {
@@ -115,19 +116,43 @@ export function applyEdits(res, edits) {
     circles = circles.filter((c) => !(inside([c.cx, c.cy], E) && c.r < big));
   }
   rects = rects.concat(adds.map((m) => ({ ...m, pin: true, manual: true, layer: 'OUTLINE' })));
-  // 직접 그린 원·호
-  circles = circles.concat((edits.circles || []).map((c) => ({ ...c, manual: true })));
-  arcs = arcs.concat((edits.arcs || []).map((a) => ({ ...a, manual: true })));
-  // 모서리 라운드: 클릭한 두 선을 찾아 잘라내고 접하는 호를 넣음
-  lines = lines.slice();
-  for (const f of edits.fillets || []) {
-    const i = nearestLine(lines, f.p1), j = nearestLine(lines, f.p2, i);
-    if (i < 0 || j < 0) continue;
-    const out = fillet(lines[i], lines[j], f.r, f.p1, f.p2);
-    if (!out) continue;
-    lines[i] = out.l1; lines[j] = out.l2;
-    arcs = arcs.concat([{ ...out.arc, manual: true }]);
+  // CAD 작업(원·호·선·라운드·TRIM·잇기·삭제)을 한 순서대로 다시 적용
+  let g = { lines: lines.slice(), arcs: arcs.slice(), circles: circles.slice(), rects };
+  for (const op of edits.ops || []) {
+    const tol = Math.max(3, (op.tol || 4) * 1.5);
+    let out = null;
+    if (op.type === 'line') { g.lines.push({ x1: op.a[0], y1: op.a[1], x2: op.b[0], y2: op.b[1], layer: 'OUTLINE', manual: true }); continue; }
+    if (op.type === 'circle') { g.circles.push({ cx: op.cx, cy: op.cy, r: op.r, layer: 'OUTLINE', manual: true }); continue; }
+    if (op.type === 'arc') { g.arcs.push({ cx: op.cx, cy: op.cy, r: op.r, a0: op.a0, sweep: op.sweep, layer: 'OUTLINE', manual: true }); continue; }
+    if (op.type === 'fillet') {
+      const i = nearestLine(g.lines, op.p1, -1, tol), j = nearestLine(g.lines, op.p2, i, tol);
+      if (i < 0 || j < 0) continue;
+      const f = fillet(g.lines[i], g.lines[j], op.r, op.p1, op.p2);
+      if (!f) continue;
+      g.lines = g.lines.slice(); g.lines[i] = f.l1; g.lines[j] = f.l2;
+      g.arcs = g.arcs.concat([{ ...f.arc, manual: true }]);
+      continue;
+    }
+    if (op.type === 'trim' || op.type === 'delete') {
+      const sel = pick(g, op.p, tol);
+      if (sel) out = op.type === 'trim' ? trim(g, sel, op.p) : remove(g, sel);
+    } else if (op.type === 'join') {
+      const only = ['lines', 'arcs'];
+      const s1 = pick(g, op.p1, tol, only);
+      if (s1) {
+        const g1 = { ...g, [s1.kind]: g[s1.kind].map((e, k) => (k === s1.i ? { ...e, __skip: 1 } : e)) };
+        let s2 = null, bd = Infinity;
+        for (const kind of only) g1[kind].forEach((e, k) => {
+          if (e.__skip) return;
+          const d = pick({ lines: [], arcs: [], circles: [], rects: [], [kind]: [e] }, op.p2, tol);
+          if (d && d.d < bd) { bd = d.d; s2 = { kind, i: k, d: d.d }; }
+        });
+        if (s2) out = join(g, s1, s2, op.jtol || 3);
+      }
+    }
+    if (out) g = out;
   }
+  ({ lines, arcs, circles, rects } = g);
   return { ...res, lines, arcs, circles, rects };
 }
 
@@ -223,9 +248,13 @@ export function transformEdits(edits, fn) {
   const pt = ([x, y]) => fn(x, y);
   return {
     add: edits.add.map(tr), del: edits.del.map(pt), grid: null,
-    circles: (edits.circles || []).map((c) => { const [cx, cy] = fn(c.cx, c.cy); return { ...c, cx, cy }; }),
-    arcs: (edits.arcs || []).map((a) => { const [cx, cy] = fn(a.cx, a.cy); return { ...a, cx, cy, a0: a.a0 + rot }; }),
-    fillets: (edits.fillets || []).map((f) => ({ ...f, p1: pt(f.p1), p2: pt(f.p2) })),
+    area: null,
+    ops: (edits.ops || []).map((o) => {
+      const q = { ...o };
+      for (const k of ['p', 'p1', 'p2', 'a', 'b']) if (q[k]) q[k] = pt(q[k]);
+      if (q.cx !== undefined) { [q.cx, q.cy] = fn(q.cx, q.cy); if (q.a0 !== undefined) q.a0 += rot; }
+      return q;
+    }),
   };
 }
 

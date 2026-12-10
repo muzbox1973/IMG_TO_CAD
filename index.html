@@ -114,14 +114,10 @@
         <button class="tool on" data-tool="pan" title="이동 (V)">✋ 이동</button>
         <button class="tool" data-tool="erase" title="영역 지우기 (E): 드래그한 사각 영역을 지움">▭ 영역 지우기</button>
         <button class="tool" data-tool="brush" title="지우개 (B): 문질러서 지움">◯ 지우개</button>
-        <button class="tool" data-tool="line" title="선 그리기 (L): 끊긴 선을 이어줌">╱ 선 그리기</button>
+        <button class="tool" data-tool="line" title="선 그리기 (L): 원본 이미지에 끊긴 선을 그려 넣고 다시 변환">╱ 선 그리기</button>
         <button class="tool" data-tool="pin" title="핀 구멍 (P): 드래그로 사각형 추가, 클릭으로 사각형 삭제">□ 핀 구멍</button>
         <button class="tool" data-tool="area" title="핀 영역 (G): 빈 영역을 드래그 → 핀 배열을 그 높이에 배치">▦ 핀 영역</button>
         <button class="tool" data-tool="crop" title="자르기 (C): 남길 영역을 드래그">✂ 자르기</button>
-        <span class="sep"></span>
-        <button class="tool" data-tool="circle" title="원 (O): 중심에서 드래그 → 결과 도면에 원 추가">○ 원</button>
-        <button class="tool" data-tool="arc" title="호 (A): 시작점·경유점·끝점 3번 클릭 → 결과 도면에 호 추가">◠ 호</button>
-        <button class="tool" data-tool="fillet" title="모서리 라운드 (F): 선 두 개를 차례로 클릭 → 반지름으로 둥글게">⌒ 라운드</button>
         <span class="sep"></span>
         <button class="tool act" id="rotL" title="왼쪽으로 90° 회전">⟲</button>
         <button class="tool act" id="rotR" title="오른쪽으로 90° 회전 (R)">⟳</button>
@@ -133,6 +129,21 @@
         <span>변환 후 · DXF 미리보기</span>
         <label class="check sm"><input id="ghost" type="checkbox" /> 원본 겹쳐보기</label>
         <label class="check sm"><input id="showNodes" type="checkbox" /> 끝점 표시</label>
+      </div>
+      <div class="tools" id="cadTools">
+        <span class="cadlabel">CAD</span>
+        <button class="tool" data-tool="pan" title="이동 (V)">✋</button>
+        <button class="tool" data-tool="cline" title="선 (D): 드래그로 선 그리기 (끝점·수평/수직 자동 맞춤)">╱ 선</button>
+        <button class="tool" data-tool="circle" title="원 (O): 중심에서 드래그">○ 원</button>
+        <button class="tool" data-tool="arc" title="호 (A): 시작점·경유점·끝점 3번 클릭">◠ 호</button>
+        <span class="sep"></span>
+        <button class="tool" data-tool="trim" title="트림 (T): 잘라낼 부분을 클릭 → 다른 선과 만나는 점까지 잘림">✂ 트림</button>
+        <button class="tool" data-tool="fillet" title="라운드 (F): 선 두 개를 차례로 클릭 → 반지름으로 둥글게">⌒ 라운드</button>
+        <button class="tool" data-tool="join" title="잇기 (J): 끊어진 두 부분을 차례로 클릭 → 하나로 연결">⟷ 잇기</button>
+        <button class="tool" data-tool="delete" title="삭제 (X): 지울 개체 클릭">✕ 삭제</button>
+        <span class="sep"></span>
+        <button class="tool act" id="cadUndo" title="되돌리기 (Ctrl+Z)">↶</button>
+        <button class="tool act" id="cadRedo" title="다시 (Ctrl+Y)">↷</button>
       </div>
       <canvas id="cvDst"></canvas>
     </div>
