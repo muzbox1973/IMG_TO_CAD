@@ -952,7 +952,7 @@ function connectEndpoints(lines, arcs, tol, ptol) {
 // ── 끊긴 틈 메우기 (가까운 틈부터) ──
 //  모서리: 둘 다 모자란 두 선을 교점까지 늘임 / 선 끝 → 다른 선·사각형 변까지 늘임
 //  일직선: 같은 줄의 두 끝을 이음 / 호 끝·그 밖: 가까운 끝(또는 선 위 가장 가까운 점)까지 짧은 연결선
-function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
+function closeGaps(lines, arcs, rects, gap, c, okPath = () => true, sw = 2) {
   if (!(gap > 0)) return;
   const edges = [];
   for (const r of rects) edges.push(
@@ -983,6 +983,11 @@ function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
     return e.k === 2 ? u : [-u[0], -u[1]];
   };
   const free = ends.filter((e) => !touching(pt(e), e.ent));
+  // 모서리·끝점 앵커: 사각형 꼭짓점 + 모든 선·호 끝점 (연장선이 살짝 비껴가도 꼭짓점에 붙도록)
+  const anchors = [];
+  for (const r of rects) for (const q of [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]) anchors.push({ p: q, ent: r, end: null });
+  for (const e of ends) anchors.push({ p: pt(e), ent: e.ent, end: e });
+  const anchorsAll = anchors;
   const cands = [];
   const isFree = new Set(free);
   for (const e of free) {
@@ -997,7 +1002,16 @@ function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
         const along = (ip[0] - p[0]) * u[0] + (ip[1] - p[1]) * u[1];
         if (along < -c || along > gap || along < -0.5 * Lself) continue;
         if (segDist(ip[0], ip[1], m) > c) continue;
-        cands.push({ cost: Math.abs(along), act: 'ext', e, to: ip });
+        // 늘인 끝 바로 옆에 꼭짓점·끝점이 있으면 그 점에 붙임
+        let near = null, nd = Infinity;
+        for (const a of anchorsAll) {
+          if (a.ent === e.ent) continue;
+          const dd = Math.hypot(a.p[0] - ip[0], a.p[1] - ip[1]);
+          // 사각형 꼭짓점은 넉넉히, 다른 선 끝점은 아주 가까울 때만
+          if (dd <= (a.end ? 0.5 * c : Math.max(2 * c, 1.5 * sw)) && dd < nd) { nd = dd; near = a; }
+        }
+        if (near && nd > 1e-6) cands.push({ cost: Math.abs(along), act: 'snapA', e, a: near });
+        else cands.push({ cost: Math.abs(along), act: 'ext', e, to: ip });
       }
     }
     for (const f of free) {
@@ -1022,6 +1036,20 @@ function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
       }
       cands.push({ cost: d * 1.5 + c, act: 'bridge', e, f });
     }
+    for (const a of anchors) {
+      if (a.ent === e.ent) continue;
+      const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]);
+      if (d > gap || d < 1e-6) continue;
+      if (!e.arc) {
+        const u = dirOut(e);
+        const along = (a.p[0] - p[0]) * u[0] + (a.p[1] - p[1]) * u[1];
+        const perp = Math.abs((a.p[0] - p[0]) * u[1] - (a.p[1] - p[1]) * u[0]);
+        if (along >= -c && perp <= (a.end ? 0.5 * c : Math.max(2 * c, 1.5 * sw))) { cands.push({ cost: d, act: 'snapA', e, a }); continue; }
+      }
+      // 이미 이어진 끝점으로의 연결선은 아주 짧을 때만 (걸쇠 등 굵은 모양 안에서 사선이 생기는 것 방지)
+      if (a.end && d > 4 * sw + 2 * c) continue;
+      cands.push({ cost: d * 1.5 + c, act: 'bridgeA', e, a });
+    }
     if (e.arc) {
       // 호 끝 → 가까운 선 위의 점
       for (const m of lines.concat(edges)) {
@@ -1038,10 +1066,19 @@ function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
   const add = [];
   for (const k of cands) {
     if (done.has(k.e) || (k.f && done.has(k.f))) continue;
+    // 앞선 처리로 이미 다른 개체에 닿았으면 건너뜀
+    if (touching(pt(k.e), k.e.ent)) { done.add(k.e); continue; }
     const p0 = pt(k.e);
+    // 연결선이 기존 선과 겹치면(중복) 건너뜀
+    const tgt = k.a ? k.a.p : k.f ? pt(k.f) : k.to;
+    if ((k.act === 'bridge' || k.act === 'bridgeA' || k.act === 'bridgePt') && tgt) {
+      const mid = [(p0[0] + tgt[0]) / 2, (p0[1] + tgt[1]) / 2];
+      if (lines.concat(add).some((l) => segDist(mid[0], mid[1], l) <= c)) continue;
+    }
     if (k.to && !okPath(p0, k.to)) continue;
     if (k.act === 'corner' && !okPath(pt(k.f), k.to)) continue;
     if ((k.act === 'bridge' || k.act === 'meet') && !okPath(p0, pt(k.f))) continue;
+    if (k.a && (!okPath(p0, k.a.p) || (k.a.end && done.has(k.a.end)))) continue;
     if (k.act === 'ext') { setPt(k.e, k.to); done.add(k.e); }
     else if (k.act === 'corner') { setPt(k.e, k.to); setPt(k.f, k.to); done.add(k.e); done.add(k.f); }
     else if (k.act === 'meet') {
@@ -1056,6 +1093,17 @@ function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
       const p = pt(k.e), q = pt(k.f);
       add.push({ x1: p[0], y1: p[1], x2: q[0], y2: q[1], o: 'd' });
       done.add(k.e); done.add(k.f);
+    } else if (k.act === 'snapA') {
+      // 선 끝을 꼭짓점에: 수평/수직선은 축을 꼭짓점 좌표로 맞춰 직각 유지
+      const l = k.e.ent, q = k.a.p;
+      if (l.o === 'h') { l.y1 = l.y2 = q[1]; }
+      else if (l.o === 'v') { l.x1 = l.x2 = q[0]; }
+      setPt(k.e, q);
+      done.add(k.e); if (k.a.end) done.add(k.a.end);
+    } else if (k.act === 'bridgeA') {
+      const p = pt(k.e);
+      add.push({ x1: p[0], y1: p[1], x2: k.a.p[0], y2: k.a.p[1], o: 'd' });
+      done.add(k.e); if (k.a.end) done.add(k.a.end);
     } else if (k.act === 'bridgePt') {
       const p = pt(k.e);
       add.push({ x1: p[0], y1: p[1], x2: k.to[0], y2: k.to[1], o: 'd' });
@@ -1280,7 +1328,7 @@ export function convert(img, k, opts = {}) {
       for (let i = 0; i <= n; i++) if (inkNear(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) on++;
       return on / (n + 1) >= 0.75;
     };
-    closeGaps(lines, arcs, rects, (o.joinGap || 0) * k, Math.max(0.8 * k, 0.6 * sw), okPath);
+    closeGaps(lines, arcs, rects, (o.joinGap || 0) * k, Math.max(0.8 * k, 0.6 * sw), okPath, sw);
   }
 
   // 원본 좌표계로 축소
