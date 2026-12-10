@@ -78,19 +78,23 @@ async function run() {
   if (!state.img) return;
   const id = ++state.job;
   $('busy').hidden = false;
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  // 표시 갱신 기회만 주고 진행 (rAF 는 백그라운드 탭에서 멈추므로 사용하지 않음)
+  await new Promise((r) => setTimeout(r, 30));
   const { data, k } = rasterize(state.img);
   const payload = { img: { width: data.width, height: data.height, data: data.data }, k, opts: opts(), id };
   let res;
   try {
     if (worker) {
       res = await new Promise((resolve, reject) => {
+        const done = () => { worker.removeEventListener('message', onMsg); worker.removeEventListener('error', onErr); };
         const onMsg = (e) => {
           if (e.data.id !== id) return;
-          worker.removeEventListener('message', onMsg);
+          done();
           e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.res);
         };
+        const onErr = (e) => { done(); reject(Object.assign(new Error(e.message || 'worker error'), { worker: true })); };
         worker.addEventListener('message', onMsg);
+        worker.addEventListener('error', onErr);
         worker.postMessage(payload, [data.data.buffer]);
       });
     } else {
@@ -98,6 +102,11 @@ async function run() {
       res = convert(payload.img, k, payload.opts);
     }
   } catch (err) {
+    if (err.worker) {
+      // 워커를 쓸 수 없는 환경: 메인 스레드에서 재시도
+      worker = null;
+      return run();
+    }
     console.error(err);
     if (id === state.job) { $('busy').hidden = true; alert('변환 실패: ' + err.message); }
     return;
