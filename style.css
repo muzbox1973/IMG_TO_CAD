@@ -85,3 +85,16 @@ input[type=number] {
   .panel { width: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .views { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; min-height: 70vh; }
 }
+
+.btn.block { width: 100%; margin-bottom: 8px; }
+.btn.sm { padding: 5px 10px; font-size: 12.5px; }
+.btn.on { background: #ffb547; border-color: #ffb547; color: #2a1a00; font-weight: 700; }
+.btnrow { display: flex; gap: 6px; margin: 10px 0 4px; }
+.hint b { color: var(--text); }
+.views.pinmode canvas { cursor: crosshair; }
+.toast {
+  position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%);
+  background: #1f2c38; border: 1px solid #36495b; color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 13px;
+  opacity: 0; transition: opacity .2s; pointer-events: none;
+}
+.toast.show { opacity: 1; }

@@ -5,6 +5,8 @@
 export const DEFAULTS = {
   threshold: 0,          // 0 = Otsu 자동
   removeAnnotations: true,
+  removeText: true,      // 글자(핀 번호·로고 문자) 제거
+  textMax: 0,            // 원본 px: 글자 최대 크기 (0 = 자동)
   mergeGap: 1.0,         // 원본 px: 이 간격 이하로 붙은 선은 1개로 병합 (모폴로지 closing 반경)
   detectRects: true,
   fitArcs: true,
@@ -51,7 +53,7 @@ function label(mask, w, h, target, conn) {
   for (let s = 0; s < w * h; s++) {
     if (labels[s] !== -1 || mask[s] !== target) continue;
     const id = stats.length;
-    const st = { area: 0, minx: w, miny: h, maxx: -1, maxy: -1, touch: false, sx: 0, sy: 0 };
+    const st = { area: 0, minx: w, miny: h, maxx: -1, maxy: -1, touch: false, sx: 0, sy: 0, p0: s };
     let sp = 0;
     stack[sp++] = s;
     labels[s] = id;
@@ -181,48 +183,202 @@ function removeAnnotations(ink, w, h, sw, removed) {
     balloons.push({ cx, cy, r: rIn + sw });
   }
 
-  const eraseAt = (x, y) => {
+  const eraseAt = makeEraser(ink, w, removed);
+  for (const b of balloons) eraseBalloon(ink, w, h, sw, b, eraseAt);
+  return balloons;
+}
+
+function makeEraser(ink, w, removed) {
+  return (x, y) => {
     const p = y * w + x;
     if (ink[p]) { ink[p] = 0; removed[p] = 1; }
   };
+}
 
-  for (const b of balloons) {
-    const R = b.r + 1.5;
-    // 원 + 내부 숫자 제거
-    for (let y = Math.floor(b.cy - R - 1); y <= Math.ceil(b.cy + R + 1); y++) {
-      for (let x = Math.floor(b.cx - R - 1); x <= Math.ceil(b.cx + R + 1); x++) {
-        if (x < 0 || y < 0 || x >= w || y >= h) continue;
-        if (Math.hypot(x + 0.5 - b.cx, y + 0.5 - b.cy) <= R) eraseAt(x, y);
+// 원(문자 포함) 지우고, 원에서 뻗어나간 지시선 추적 제거
+function eraseBalloon(ink, w, h, sw, b, eraseAt) {
+  const R = b.r + 1.5;
+  for (let y = Math.floor(b.cy - R - 1); y <= Math.ceil(b.cy + R + 1); y++) {
+    for (let x = Math.floor(b.cx - R - 1); x <= Math.ceil(b.cx + R + 1); x++) {
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      if (Math.hypot(x + 0.5 - b.cx, y + 0.5 - b.cy) <= R) eraseAt(x, y);
+    }
+  }
+  const N = 180;
+  const hits = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    let hit = false;
+    for (let dr = 1; dr <= 3 && !hit; dr++) {
+      const px = Math.floor(b.cx + (R + dr) * Math.cos(a)), py = Math.floor(b.cy + (R + dr) * Math.sin(a));
+      if (px >= 0 && py >= 0 && px < w && py < h && ink[py * w + px]) hit = true;
+    }
+    hits.push(hit);
+  }
+  const start = hits.indexOf(false);
+  if (start === -1) return;
+  const clusters = [];
+  for (let k = 1; k <= N; k++) {
+    const i = (start + k) % N;
+    if (hits[i] && !hits[(i - 1 + N) % N]) clusters.push({ s: i, e: i });
+    else if (hits[i] && clusters.length) clusters[clusters.length - 1].e = i;
+  }
+  for (const c of clusters) {
+    const span = (c.e - c.s + N) % N;
+    if (span > N / 6) continue; // 너무 넓으면 지시선이 아님
+    const a = ((c.s + span / 2) / N) * Math.PI * 2;
+    const sx = b.cx + (R + 2) * Math.cos(a), sy = b.cy + (R + 2) * Math.sin(a);
+    traceLeader(ink, w, h, sw, sx, sy, Math.cos(a), Math.sin(a), eraseAt);
+  }
+}
+
+// ───────────────────────── 글자 제거 ─────────────────────────
+// 수평/수직 런 길이와 런의 시작·끝 좌표
+function runs(mask, w, h) {
+  const hr = new Uint16Array(w * h), vr = new Uint16Array(w * h);
+  const hs = new Int32Array(w * h), he = new Int32Array(w * h), vs = new Int32Array(w * h), ve = new Int32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let x = 0;
+    while (x < w) {
+      if (!mask[y * w + x]) { x++; continue; }
+      let e = x;
+      while (e < w && mask[y * w + e]) e++;
+      for (let i = x; i < e; i++) { const p = y * w + i; hr[p] = e - x; hs[p] = x; he[p] = e - 1; }
+      x = e;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let y = 0;
+    while (y < h) {
+      if (!mask[y * w + x]) { y++; continue; }
+      let e = y;
+      while (e < h && mask[e * w + x]) e++;
+      for (let i = y; i < e; i++) { const p = i * w + x; vr[p] = e - y; vs[p] = y; ve[p] = e - 1; }
+      y = e;
+    }
+  }
+  return { hr, vr, hs, he, vs, ve };
+}
+
+function median(a) { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; }
+
+// 1) 떨어져 있는 작은 덩어리(숫자·문자) 제거  2) 선에 겹친 글자 제거 (선은 보존)
+//    글자 주위에 원 고리가 있으면 원문자로 보고 지시선까지 제거
+function removeText(ink, w, h, sw, removed, o, k) {
+  const eraseAt = makeEraser(ink, w, removed);
+  const minDim = Math.min(w, h);
+  const Tmax = o.textMax > 0 ? o.textMax * k : Math.max(0.065 * minDim, 10 * k);
+  const comps = label(ink, w, h, 1, 8);
+  const holes = label(ink, w, h, 0, 4);
+  // 사각형 테두리(작은 사각형 등)는 도형이므로 보호
+  const protect = new Uint8Array(comps.stats.length);
+  for (const hs of holes.stats) {
+    if (hs.touch) continue;
+    const up = hs.p0 - w;
+    if (up < 0) continue;
+    const cid = comps.labels[up];
+    if (cid < 0) continue;
+    const c = comps.stats[cid];
+    const hw = hs.maxx - hs.minx + 1, hh = hs.maxy - hs.miny + 1;
+    const cw = c.maxx - c.minx + 1, ch = c.maxy - c.miny + 1;
+    if (hs.area / (hw * hh) >= 0.85 && hw >= 0.5 * cw && hh >= 0.5 * ch) protect[cid] = 1;
+  }
+  const cand = [];
+  for (let id = 0; id < comps.stats.length; id++) {
+    const c = comps.stats[id];
+    if (protect[id]) continue;
+    const cw = c.maxx - c.minx + 1, ch = c.maxy - c.miny + 1;
+    if (Math.max(cw, ch) > Tmax) continue;
+    cand.push(id);
+  }
+  const heights = cand.map((id) => comps.stats[id].maxy - comps.stats[id].miny + 1).filter((v) => v >= 0.35 * Tmax);
+  const ht = median(heights) || 0.6 * Tmax;
+
+  const pixelsOf = new Map(cand.map((id) => [id, []]));
+  for (let i = 0; i < w * h; i++) { const id = comps.labels[i]; if (id >= 0 && pixelsOf.has(id)) pixelsOf.get(id).push(i); }
+
+  const balloons = [];
+  for (const id of cand) {
+    const c = comps.stats[id];
+    const ch = c.maxy - c.miny + 1;
+    const cx = (c.minx + c.maxx + 1) / 2, cy = (c.miny + c.maxy + 1) / 2;
+    // 원문자 고리 탐색
+    let ring = 0;
+    if (ch >= 0.3 * ht) {
+      for (let r = 0.55 * ch; r <= 1.7 * ch && !ring; r += 0.5) {
+        // 원이면 모든 방향에 고르게 잉크가 있어야 함 (사각형 테두리는 4방향만 걸림)
+        const N = 96, oct = new Uint8Array(8);
+        let on = 0;
+        for (let i = 0; i < N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          for (let dr = -0.6 * sw; dr <= 0.6 * sw; dr += 0.5) {
+            const px = Math.floor(cx + (r + dr) * Math.cos(a)), py = Math.floor(cy + (r + dr) * Math.sin(a));
+            if (px < 0 || py < 0 || px >= w || py >= h) continue;
+            const q = py * w + px;
+            if (ink[q] && comps.labels[q] !== id) { on++; oct[(i * 8 / N) | 0]++; break; }
+          }
+        }
+        const full = [...oct].filter((c) => c >= 0.5 * (N / 8)).length;
+        if (on / N >= 0.6 && full >= 6) ring = r;
       }
     }
-    // 지시선 시작점 탐색 (원 바깥 고리)
-    const N = 180;
-    const hits = [];
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2;
-      let hit = false;
-      for (let dr = 1; dr <= 3 && !hit; dr++) {
-        const px = Math.floor(b.cx + (R + dr) * Math.cos(a)), py = Math.floor(b.cy + (R + dr) * Math.sin(a));
-        if (px >= 0 && py >= 0 && px < w && py < h && ink[py * w + px]) hit = true;
+    for (const p of pixelsOf.get(id)) { if (ink[p]) { ink[p] = 0; removed[p] = 1; } }
+    if (ring) {
+      const b = { cx, cy, r: ring + sw };
+      balloons.push(b);
+      eraseBalloon(ink, w, h, sw, b, eraseAt);
+    }
+  }
+  if (heights.length < 2) return balloons;
+
+  // 2) 선과 겹친 글자: 긴 수평/수직 선 픽셀을 빼고 남은 조각을 글자 크기로 판정
+  const L = Math.max(1.12 * ht, 6 * sw);
+  const R = runs(ink, w, h);
+  const comps2 = label(ink, w, h, 1, 8);
+  const holes2 = label(ink, w, h, 0, 4);
+  const protect2 = new Uint8Array(comps2.stats.length);
+  for (const hs of holes2.stats) {
+    if (hs.touch) continue;
+    const up = hs.p0 - w;
+    const cid = up >= 0 ? comps2.labels[up] : -1;
+    if (cid < 0) continue;
+    const c = comps2.stats[cid];
+    const hw = hs.maxx - hs.minx + 1, hh = hs.maxy - hs.miny + 1;
+    if (hs.area / (hw * hh) >= 0.85 && hw >= 0.5 * (c.maxx - c.minx + 1) && hh >= 0.5 * (c.maxy - c.miny + 1) && Math.max(c.maxx - c.minx, c.maxy - c.miny) < L) protect2[cid] = 1;
+  }
+  const isLong = (p) => R.hr[p] >= L || R.vr[p] >= L;
+  const resid = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if (ink[i] && !isLong(i) && !protect2[comps2.labels[i]]) resid[i] = 1;
+  const grow = morph(resid, w, h, Math.max(1, Math.ceil(sw)), true);
+  const cl = label(grow, w, h, 1, 8);
+  const members = cl.stats.map(() => []);
+  for (let i = 0; i < w * h; i++) if (resid[i]) members[cl.labels[i]].push(i);
+  for (let id = 0; id < cl.stats.length; id++) {
+    const px = members[id];
+    if (!px.length) continue;
+    let minx = w, miny = h, maxx = -1, maxy = -1;
+    for (const p of px) { const x = p % w, y = (p - x) / w; if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+    const bw = maxx - minx + 1, bh = maxy - miny + 1;
+    if (bh < 0.6 * ht || bh > 1.45 * ht || bw > 3.5 * ht) continue;
+    // 선의 끝에 붙은 조각(모따기·모서리)은 도형 → 제외. 선 중간을 지나가는 접촉만 허용
+    let ok = true;
+    const near = 2 * sw + 1;
+    for (const p of px) {
+      const x = p % w, y = (p - x) / w;
+      for (const [dx, dy] of N8) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const q = yy * w + xx;
+        if (!ink[q] || !isLong(q)) continue;
+        let pass = false;
+        if (R.hr[q] >= L && xx - R.hs[q] > near && R.he[q] - xx > near) pass = true;
+        if (R.vr[q] >= L && yy - R.vs[q] > near && R.ve[q] - yy > near) pass = true;
+        if (!pass) { ok = false; break; }
       }
-      hits.push(hit);
+      if (!ok) break;
     }
-    // 각도 클러스터
-    const clusters = [];
-    let start = hits.indexOf(false);
-    if (start === -1) continue;
-    for (let k = 1; k <= N; k++) {
-      const i = (start + k) % N;
-      if (hits[i] && !hits[(i - 1 + N) % N]) clusters.push({ s: i, e: i });
-      else if (hits[i] && clusters.length) clusters[clusters.length - 1].e = i;
-    }
-    for (const c of clusters) {
-      let span = (c.e - c.s + N) % N;
-      if (span > N / 6) continue; // 너무 넓으면 지시선이 아님
-      const a = ((c.s + span / 2) / N) * Math.PI * 2;
-      const sx = b.cx + (R + 2) * Math.cos(a), sy = b.cy + (R + 2) * Math.sin(a);
-      traceLeader(ink, w, h, sw, sx, sy, Math.cos(a), Math.sin(a), eraseAt);
-    }
+    if (!ok) continue;
+    for (const p of px) { ink[p] = 0; removed[p] = 1; }
   }
   return balloons;
 }
@@ -643,6 +799,31 @@ function connectEndpoints(lines, arcs, tol, ptol) {
   }
 }
 
+// 닫힌 사각형을 이루는 수평 2개 + 수직 2개 선 → 사각형 1개
+function linesToRects(lines, tol) {
+  const H = lines.filter((l) => l.o === 'h'), V = lines.filter((l) => l.o === 'v');
+  const span = (l, o) => o === 'h' ? [Math.min(l.x1, l.x2), Math.max(l.x1, l.x2)] : [Math.min(l.y1, l.y2), Math.max(l.y1, l.y2)];
+  const used = new Set(), rects = [];
+  for (let i = 0; i < H.length; i++) {
+    if (used.has(H[i])) continue;
+    const [a0, a1] = span(H[i], 'h');
+    for (let j = 0; j < H.length; j++) {
+      if (i === j || used.has(H[j]) || used.has(H[i])) continue;
+      const top = H[i], bot = H[j];
+      if (bot.y1 <= top.y1 + 2 * tol) continue;
+      const [b0, b1] = span(bot, 'h');
+      if (Math.abs(a0 - b0) > tol || Math.abs(a1 - b1) > tol) continue;
+      const x0 = (a0 + b0) / 2, x1 = (a1 + b1) / 2, y0 = top.y1, y1 = bot.y1;
+      const side = (x) => V.find((v) => !used.has(v) && Math.abs(v.x1 - x) <= tol && Math.abs(span(v, 'v')[0] - y0) <= tol && Math.abs(span(v, 'v')[1] - y1) <= tol);
+      const L = side(x0), R = side(x1);
+      if (!L || !R || L === R) continue;
+      used.add(top); used.add(bot); used.add(L); used.add(R);
+      rects.push({ x0: (x0 + L.x1) / 2, y0, x1: (x1 + R.x1) / 2, y1, w: x1 - x0, h: y1 - y0 });
+    }
+  }
+  return { rects, lines: lines.filter((l) => !used.has(l)) };
+}
+
 // ───────────────────────── 사각형 검출 ─────────────────────────
 // 구멍 경계에서 바깥으로 잉크 두께 측정 (병합 전 마스크 기준, 변별 중앙값)
 function wallThickness(raw, w, h, s, side, sw) {
@@ -674,7 +855,8 @@ function detectRects(mask, raw, w, h, sw) {
     const s = holes.stats[id];
     if (s.touch) continue;
     const bw = s.maxx - s.minx + 1, bh = s.maxy - s.miny + 1;
-    if (bw < 3 * sw || bh < 3 * sw || bw > 0.95 * w || bh > 0.95 * h) continue;
+    if (bw < 4 * sw || bh < 4 * sw || bw > 0.95 * w || bh > 0.95 * h) continue;
+    if (Math.max(bw, bh) / Math.min(bw, bh) > 6) continue; // 이중선 사이의 가늘고 긴 띠는 사각형이 아님
     if (s.area / (bw * bh) < 0.92) continue;
     let tL = wallThickness(mask, w, h, s, 'L', sw), tR = wallThickness(mask, w, h, s, 'R', sw);
     let tT = wallThickness(mask, w, h, s, 'T', sw), tB = wallThickness(mask, w, h, s, 'B', sw);
@@ -693,7 +875,7 @@ function detectRects(mask, raw, w, h, sw) {
   }
   // 비슷한 크기 2개 이상이면 핀(PINS) 레이어
   for (const r of rects) {
-    r.layer = rects.filter((q) => q !== r && Math.abs(q.w - r.w) < 0.15 * r.w && Math.abs(q.h - r.h) < 0.15 * r.h).length ? 'PINS' : 'RECT';
+    r.pin = rects.some((q) => q !== r && Math.abs(q.w - r.w) < 0.15 * r.w && Math.abs(q.h - r.h) < 0.15 * r.h);
   }
   return rects;
 }
@@ -747,6 +929,7 @@ export function convert(img, k, opts = {}) {
   const removed = new Uint8Array(w * h);
   let balloons = [];
   if (o.removeAnnotations) balloons = removeAnnotations(ink, w, h, sw0, removed);
+  if (o.removeText) balloons.push(...removeText(ink, w, h, sw0, removed, o, k));
 
   // 작은 잡티 제거
   const comps = label(ink, w, h, 1, 8);
@@ -795,6 +978,12 @@ export function convert(img, k, opts = {}) {
     return len >= minLen * 0.5 && !(l.o === 'd' && len < minDiag);
   });
   snapHV(lines, 0.5);
+  {
+    const r2 = linesToRects(lines, sw + 1.5 * k);
+    lines = r2.lines;
+    rects.push(...r2.rects);
+    for (const r of rects) r.pin = rects.some((q) => q !== r && Math.abs(q.w - r.w) < 0.15 * r.w && Math.abs(q.h - r.h) < 0.15 * r.h);
+  }
 
   // 원본 좌표계로 축소
   const S = 1 / k;
@@ -804,7 +993,7 @@ export function convert(img, k, opts = {}) {
     lines: lines.map((l) => ({ x1: sc(l.x1), y1: sc(l.y1), x2: sc(l.x2), y2: sc(l.y2), layer: 'OUTLINE' })),
     arcs: arcs.map((a) => ({ cx: sc(a.cx), cy: sc(a.cy), r: sc(a.r), a0: a.a0, sweep: a.sweep, layer: 'OUTLINE' })),
     circles: circles.map((c) => ({ cx: sc(c.cx), cy: sc(c.cy), r: sc(c.r), layer: 'OUTLINE' })),
-    rects: rects.map((r) => ({ x0: sc(r.x0), y0: sc(r.y0), x1: sc(r.x1), y1: sc(r.y1), layer: r.layer })),
+    rects: rects.map((r) => ({ x0: sc(r.x0), y0: sc(r.y0), x1: sc(r.x1), y1: sc(r.y1), pin: !!r.pin, layer: 'OUTLINE' })),
     balloons: balloons.map((b) => ({ cx: sc(b.cx), cy: sc(b.cy), r: sc(b.r) })),
     removed, maskW: w, maskH: h, debug,
     info: { threshold: thr, stroke: sw / k, k, ms: Date.now() - t0 },

@@ -12,6 +12,7 @@
   <div class="brand"><span class="logo">⌗</span> IMG <span class="arrow">→</span> DXF</div>
   <div class="actions">
     <label class="btn"><input id="file" type="file" accept="image/*" hidden />이미지 열기</label>
+    <button id="pasteBtn" class="btn" title="복사한 이미지를 붙여넣기 (Ctrl+V)">클립보드 붙여넣기</button>
     <button id="sample" class="btn ghost">샘플 불러오기</button>
     <button id="download" class="btn primary" disabled>DXF 다운로드</button>
   </div>
@@ -34,8 +35,20 @@
         <input id="tolerance" type="range" min="0.3" max="3" step="0.1" value="1" />
       </label>
       <label class="check"><input id="removeAnnotations" type="checkbox" checked /> 지시선 · 원문자 제거</label>
+      <label class="check"><input id="removeText" type="checkbox" checked /> 글자 제거 (핀 번호 · 로고 문자)</label>
       <label class="check"><input id="detectRects" type="checkbox" checked /> 사각형(핀 구멍) 인식</label>
       <label class="check"><input id="fitArcs" type="checkbox" checked /> 곡선을 호(ARC)로 변환</label>
+    </section>
+
+    <section>
+      <h3>핀 구멍 직접 지정</h3>
+      <button id="pinMode" class="btn block">□ 핀 구멍 지정 모드</button>
+      <div class="hint" id="pinHint">자동 인식이 틀린 핀만 고치세요. 모드를 켜고 핀 구멍을 드래그하면 벽 중심에 맞춰 사각형 1개로 그립니다. 사각형을 클릭하면 삭제됩니다.</div>
+      <div class="btnrow">
+        <button id="undoEdit" class="btn sm" disabled>되돌리기</button>
+        <button id="clearEdits" class="btn sm" disabled>지정 모두 지우기</button>
+      </div>
+      <label class="check"><input id="snapEdit" type="checkbox" checked /> 벽 중심에 자동 맞춤</label>
     </section>
 
     <section>
@@ -50,11 +63,7 @@
     <section>
       <h3>결과</h3>
       <dl class="stats" id="stats"><dt>상태</dt><dd>이미지를 열어주세요</dd></dl>
-      <ul class="legend">
-        <li><i style="background:#e9eef4"></i>OUTLINE · 외곽선/호</li>
-        <li><i style="background:#37e2a0"></i>PINS · 핀 사각형</li>
-        <li><i style="background:#4cc3ff"></i>RECT · 기타 사각형</li>
-      </ul>
+      <div class="hint">모든 도형은 레이어 <b>OUTLINE</b> 하나, 색상 하나(ByLayer)로 저장됩니다.</div>
     </section>
   </aside>
 
@@ -77,13 +86,13 @@
     <div class="drop" id="drop">
       <div>
         <strong>이미지를 여기에 끌어다 놓거나</strong>
-        <span>Ctrl+V 로 붙여넣기 · 또는 [이미지 열기]</span>
+        <span>복사한 이미지는 Ctrl+V 또는 [클립보드 붙여넣기] · 파일은 [이미지 열기]</span>
       </div>
     </div>
     <div class="busy" id="busy" hidden>변환 중…</div>
   </section>
 </main>
-<footer class="foot">휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 — 두 미리보기는 같이 움직입니다. 모든 처리는 브라우저 안에서만 이뤄집니다.</footer>
+<footer class="foot" id="foot">휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 — 두 미리보기는 같이 움직입니다. 모든 처리는 브라우저 안에서만 이뤄집니다.</footer>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>
