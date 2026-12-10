@@ -949,6 +949,126 @@ function connectEndpoints(lines, arcs, tol, ptol) {
   }
 }
 
+// ── 끊긴 틈 메우기 (가까운 틈부터) ──
+//  모서리: 둘 다 모자란 두 선을 교점까지 늘임 / 선 끝 → 다른 선·사각형 변까지 늘임
+//  일직선: 같은 줄의 두 끝을 이음 / 호 끝·그 밖: 가까운 끝(또는 선 위 가장 가까운 점)까지 짧은 연결선
+function closeGaps(lines, arcs, rects, gap, c, okPath = () => true) {
+  if (!(gap > 0)) return;
+  const edges = [];
+  for (const r of rects) edges.push(
+    { x1: r.x0, y1: r.y0, x2: r.x1, y2: r.y0 }, { x1: r.x1, y1: r.y0, x2: r.x1, y2: r.y1 },
+    { x1: r.x1, y1: r.y1, x2: r.x0, y2: r.y1 }, { x1: r.x0, y1: r.y1, x2: r.x0, y2: r.y0 });
+  const nearArc = (a, p) => {
+    const ang = Math.atan2(p[1] - a.cy, p[0] - a.cx);
+    const T = 2 * Math.PI, nm = (v) => ((v % T) + T) % T;
+    const off = a.sweep >= 0 ? nm(ang - a.a0) : nm(a.a0 - ang);
+    if (off <= Math.abs(a.sweep)) return Math.abs(Math.hypot(p[0] - a.cx, p[1] - a.cy) - a.r);
+    return Math.min(Math.hypot(a.x1 - p[0], a.y1 - p[1]), Math.hypot(a.x2 - p[0], a.y2 - p[1]));
+  };
+  // 끝점이 다른 개체에 닿아 있는지
+  const touching = (p, self) => {
+    for (const l of lines) if (l !== self && segDist(p[0], p[1], l) <= c) return true;
+    for (const e of edges) if (segDist(p[0], p[1], e) <= c) return true;
+    for (const a of arcs) if (a !== self && nearArc(a, p) <= c) return true;
+    return false;
+  };
+  const ends = []; // {ent, k(1|2), arc}
+  for (const l of lines) for (const k of [1, 2]) ends.push({ ent: l, k, arc: false });
+  for (const a of arcs) for (const k of [1, 2]) ends.push({ ent: a, k, arc: true });
+  const pt = (e) => (e.k === 1 ? [e.ent.x1, e.ent.y1] : [e.ent.x2, e.ent.y2]);
+  const setPt = (e, p) => { if (e.k === 1) { e.ent.x1 = p[0]; e.ent.y1 = p[1]; } else { e.ent.x2 = p[0]; e.ent.y2 = p[1]; } };
+  const dirOut = (e) => { // 선 끝의 바깥 방향 단위벡터
+    const l = e.ent, L = Math.hypot(l.x2 - l.x1, l.y2 - l.y1) || 1e-9;
+    const u = [(l.x2 - l.x1) / L, (l.y2 - l.y1) / L];
+    return e.k === 2 ? u : [-u[0], -u[1]];
+  };
+  const free = ends.filter((e) => !touching(pt(e), e.ent));
+  const cands = [];
+  const isFree = new Set(free);
+  for (const e of free) {
+    const p = pt(e);
+    if (!e.arc) {
+      const u = dirOut(e), Lself = Math.hypot(e.ent.x2 - e.ent.x1, e.ent.y2 - e.ent.y1);
+      // 늘여서 다른 선/변에 닿기
+      for (const m of lines.concat(edges)) {
+        if (m === e.ent) continue;
+        const ip = lineIntersect({ x1: p[0], y1: p[1], x2: p[0] + u[0], y2: p[1] + u[1] }, m);
+        if (!ip) continue;
+        const along = (ip[0] - p[0]) * u[0] + (ip[1] - p[1]) * u[1];
+        if (along < -c || along > gap || along < -0.5 * Lself) continue;
+        if (segDist(ip[0], ip[1], m) > c) continue;
+        cands.push({ cost: Math.abs(along), act: 'ext', e, to: ip });
+      }
+    }
+    for (const f of free) {
+      if (f === e || f.ent === e.ent) continue;
+      const q = pt(f), d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d > gap) continue;
+      if (!e.arc && !f.arc) {
+        const u = dirOut(e), v = dirOut(f);
+        const cr = u[0] * v[1] - u[1] * v[0];
+        if (Math.abs(cr) > Math.sin((20 * Math.PI) / 180)) {
+          const P = lineIntersect(e.ent, f.ent);
+          if (P) {
+            const a1 = (P[0] - p[0]) * u[0] + (P[1] - p[1]) * u[1], a2 = (P[0] - q[0]) * v[0] + (P[1] - q[1]) * v[1];
+            if (a1 >= -c && a2 >= -c && a1 <= gap && a2 <= gap) { cands.push({ cost: Math.max(a1, a2), act: 'corner', e, f, to: P }); continue; }
+          }
+        } else {
+          // 같은 줄(평행, 거의 일치): 마주 보는 끝끼리
+          const perp = Math.abs((q[0] - p[0]) * u[1] - (q[1] - p[1]) * u[0]);
+          const ahead = (q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1];
+          if (perp <= 2 * c && ahead > 0 && (u[0] * v[0] + u[1] * v[1]) < 0) { cands.push({ cost: d, act: 'meet', e, f }); continue; }
+        }
+      }
+      cands.push({ cost: d * 1.5 + c, act: 'bridge', e, f });
+    }
+    if (e.arc) {
+      // 호 끝 → 가까운 선 위의 점
+      for (const m of lines.concat(edges)) {
+        if (segDist(p[0], p[1], m) > gap) continue;
+        const dx = m.x2 - m.x1, dy = m.y2 - m.y1, L2 = dx * dx + dy * dy || 1e-9;
+        const t = Math.max(0, Math.min(1, ((p[0] - m.x1) * dx + (p[1] - m.y1) * dy) / L2));
+        const to = [m.x1 + t * dx, m.y1 + t * dy];
+        cands.push({ cost: Math.hypot(to[0] - p[0], to[1] - p[1]) * 1.5 + c, act: 'bridgePt', e, to });
+      }
+    }
+  }
+  cands.sort((a, b) => a.cost - b.cost);
+  const done = new Set();
+  const add = [];
+  for (const k of cands) {
+    if (done.has(k.e) || (k.f && done.has(k.f))) continue;
+    const p0 = pt(k.e);
+    if (k.to && !okPath(p0, k.to)) continue;
+    if (k.act === 'corner' && !okPath(pt(k.f), k.to)) continue;
+    if ((k.act === 'bridge' || k.act === 'meet') && !okPath(p0, pt(k.f))) continue;
+    if (k.act === 'ext') { setPt(k.e, k.to); done.add(k.e); }
+    else if (k.act === 'corner') { setPt(k.e, k.to); setPt(k.f, k.to); done.add(k.e); done.add(k.f); }
+    else if (k.act === 'meet') {
+      // 두 끝을 가운데에서 만나게 (선 방향 유지: 각자 축 위로 투영)
+      const p = pt(k.e), q = pt(k.f), mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const proj = (e) => { const l = e.ent, dx = l.x2 - l.x1, dy = l.y2 - l.y1, L2 = dx * dx + dy * dy || 1e-9; const t = ((mid[0] - l.x1) * dx + (mid[1] - l.y1) * dy) / L2; return [l.x1 + t * dx, l.y1 + t * dy]; };
+      const a = proj(k.e), b = proj(k.f);
+      setPt(k.e, a); setPt(k.f, b);
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.3) add.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], o: 'd' });
+      done.add(k.e); done.add(k.f);
+    } else if (k.act === 'bridge') {
+      const p = pt(k.e), q = pt(k.f);
+      add.push({ x1: p[0], y1: p[1], x2: q[0], y2: q[1], o: 'd' });
+      done.add(k.e); done.add(k.f);
+    } else if (k.act === 'bridgePt') {
+      const p = pt(k.e);
+      add.push({ x1: p[0], y1: p[1], x2: k.to[0], y2: k.to[1], o: 'd' });
+      done.add(k.e);
+    }
+  }
+  // 아주 짧은 연결선은 수평/수직 판정만 다시
+  for (const l of add) {
+    if (Math.abs(l.y2 - l.y1) < 0.05) l.o = 'h'; else if (Math.abs(l.x2 - l.x1) < 0.05) l.o = 'v';
+    lines.push(l);
+  }
+}
+
 // 닫힌 사각형을 이루는 수평 2개 + 수직 2개 선 → 사각형 1개
 function linesToRects(lines, tol) {
   const H = lines.filter((l) => l.o === 'h'), V = lines.filter((l) => l.o === 'v');
@@ -1094,6 +1214,7 @@ export function convert(img, k, opts = {}) {
   const raw = ink.slice();
   const g = Math.round(o.mergeGap * k);
   if (g > 0) ink = morph(morph(ink, w, h, g, true), w, h, g, false);
+  const inkRef = ink.slice(); // 틈 메우기 검증용 (사각형 띠를 지우기 전 잉크)
   const sw = strokeBySkeleton(ink, w, h);
 
   let rects = [];
@@ -1120,7 +1241,8 @@ export function convert(img, k, opts = {}) {
   lines = lines.filter((l) => Math.hypot(l.x2 - l.x1, l.y2 - l.y1) >= minLen);
   snapHV(lines, o.straighten ? Math.max(o.snapAngle, 6) : o.snapAngle);
   if (o.straighten) alignHV(lines, Math.max(sw * 0.9, 1.2 * k));
-  const join = Math.max(sw + 1, (o.joinGap || 0) * k);
+  // 큰 틈은 뒤의 closeGaps(잉크 검증)가 메우므로 여기서는 작은 허용치만
+  const join = Math.min(Math.max(sw + 1, (o.joinGap || 0) * k), 3 * sw + 2 * k);
   lines = mergeCollinear(lines, Math.max(sw * 0.6, 1.2 * k), join);
   lines = dropOnRects(lines, rects, sw * 0.75 + 1);
   connectEndpoints(lines, arcs, Math.max(sw * 1.5 + 2 * k, join), sw * 0.6 + k);
@@ -1136,6 +1258,29 @@ export function convert(img, k, opts = {}) {
     lines = r2.lines;
     rects.push(...r2.rects);
     for (const r of rects) r.pin = rects.some((q) => q !== r && Math.abs(q.w - r.w) < 0.15 * r.w && Math.abs(q.h - r.h) < 0.15 * r.h);
+  }
+  // 끊긴 틈 메우기 (모서리·선→변·호 끝 포함)
+  {
+    // 짧은 틈은 그대로, 긴 틈은 원본 잉크 위를 지나는 경우만 메움 (빈 공간을 가로지르는 엉뚱한 연결 방지)
+    const R = Math.max(1, Math.ceil(sw));
+    const inkNear = (x, y) => {
+      const ix = Math.round(x), iy = Math.round(y);
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const xx = ix + dx, yy = iy + dy;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && inkRef[yy * w + xx]) return true;
+      }
+      return false;
+    };
+    const shortGap = 3 * sw + 2 * k;
+    const okPath = (a, b) => {
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d <= shortGap) return true;
+      const n = Math.ceil(d);
+      let on = 0;
+      for (let i = 0; i <= n; i++) if (inkNear(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) on++;
+      return on / (n + 1) >= 0.75;
+    };
+    closeGaps(lines, arcs, rects, (o.joinGap || 0) * k, Math.max(0.8 * k, 0.6 * sw), okPath);
   }
 
   // 원본 좌표계로 축소
