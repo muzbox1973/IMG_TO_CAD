@@ -1,15 +1,19 @@
 import { toDXF } from './dxf.js';
-import { darknessOf, snapRect, applyEdits, rectAt } from './manual.js';
+import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds } from './manual.js';
 
 const $ = (id) => document.getElementById(id);
 const cvSrc = $('cvSrc'), cvDst = $('cvDst');
+const views = $('views');
+
 const state = {
-  img: null, name: 'drawing', res: null, removedCanvas: null, view: null, job: 0,
-  dark: null,                 // 수동 지정 스냅용 어두움 맵
-  edits: { add: [], del: [] }, // 수동 지정
-  history: [],                // 되돌리기용 스냅샷
-  pinMode: false,
-  draft: null,                // 드래그 중인 박스
+  work: null,                          // 편집 중인 원본 이미지 (canvas)
+  name: 'drawing', res: null, removedCanvas: null, view: null, job: 0,
+  dark: null,                          // 스냅용 어두움 맵 (work 기준, 편집 시 무효화)
+  edits: { add: [], del: [], grid: null },
+  undo: [], redo: [],
+  tool: 'pan',
+  draft: null,                         // 드래그 중 미리보기 {kind, a, b}
+  hover: null,                         // 지우개 커서 위치
 };
 const final = () => applyEdits(state.res, state.edits);
 
@@ -21,20 +25,36 @@ document.body.appendChild(toastEl);
 let toastT;
 function toast(msg) {
   toastEl.textContent = msg; toastEl.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2400);
 }
 
 // ───────── 입력 (파일 · 끌어놓기 · 클립보드) ─────────
+function cloneCanvas(src, w = src.width, h = src.height) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.drawImage(src, 0, 0);
+  return c;
+}
+
 function loadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
-    state.img = img;
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0);
+    state.original = c;
+    state.work = cloneCanvas(c);
     state.name = (name || 'drawing').replace(/\.[^.]+$/, '');
     state.view = null;
     state.dark = null;
-    state.edits = { add: [], del: [] };
-    state.history = [];
+    state.edits = { add: [], del: [], grid: null };
+    state.undo = []; state.redo = [];
+    state.gridGuessed = false;
     updateEditButtons();
     $('drop').classList.add('hidden');
     run();
@@ -47,15 +67,13 @@ $('sample').addEventListener('click', async () => {
   const r = await fetch('samples/connector.png');
   loadBlob(await r.blob(), 'connector.png');
 });
-
-// Ctrl+V (어디서든)
 window.addEventListener('paste', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   const items = e.clipboardData ? [...e.clipboardData.items] : [];
   const it = items.find((x) => x.type.startsWith('image/'));
   if (it) { e.preventDefault(); loadBlob(it.getAsFile(), 'pasted'); toast('클립보드 이미지를 불러왔습니다'); }
-  else if (items.length && !(e.target instanceof HTMLInputElement)) toast('클립보드에 이미지가 없습니다');
+  else if (items.length) toast('클립보드에 이미지가 없습니다');
 });
-// [클립보드 붙여넣기] 버튼
 $('pasteBtn').addEventListener('click', async () => {
   if (!navigator.clipboard || !navigator.clipboard.read) { toast('이 브라우저에서는 Ctrl+V 로 붙여넣어 주세요'); return; }
   try {
@@ -69,12 +87,10 @@ $('pasteBtn').addEventListener('click', async () => {
     toast('클립보드 접근이 거부되었습니다. Ctrl+V 로 붙여넣어 주세요');
   }
 });
-
-const views = $('views');
 ['dragenter', 'dragover'].forEach((t) => views.addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.remove('hidden'); $('drop').classList.add('over'); }));
 ['dragleave', 'drop'].forEach((t) => views.addEventListener(t, (e) => {
   e.preventDefault(); $('drop').classList.remove('over');
-  if (state.img) $('drop').classList.add('hidden');
+  if (state.work) $('drop').classList.add('hidden');
 }));
 views.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) loadBlob(f, f.name); });
 
@@ -96,33 +112,35 @@ function labels() {
   $('thrVal').textContent = o.threshold ? o.threshold : '자동';
   $('gapVal').textContent = o.mergeGap.toFixed(1) + ' px';
   $('tolVal').textContent = o.tolerance.toFixed(1) + ' px';
+  $('brushVal').textContent = $('brushSize').value + ' px';
 }
 let deb;
 optIds.forEach((id) => $(id).addEventListener('input', () => { labels(); clearTimeout(deb); deb = setTimeout(run, 250); }));
 ['showRemoved', 'ghost', 'showNodes'].forEach((id) => $(id).addEventListener('change', draw));
-$('realWidth').addEventListener('input', updateStats);
+$('brushSize').addEventListener('input', () => { labels(); draw(); });
+$('realWidth').addEventListener('input', () => { updateStats(); if (state.gridPx) fillGridInputs(state.gridPx); });
 
 // ───────── 변환 ─────────
-function rasterize(img) {
-  const maxDim = Math.max(img.naturalWidth, img.naturalHeight);
+function rasterize(src) {
+  const maxDim = Math.max(src.width, src.height);
   const k = Math.max(1, Math.min(4, 1800 / maxDim));
-  const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+  const w = Math.round(src.width * k), h = Math.round(src.height * k);
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  g.drawImage(img, 0, 0, w, h);
-  return { data: g.getImageData(0, 0, w, h), k: w / img.naturalWidth };
+  g.drawImage(src, 0, 0, w, h);
+  return { data: g.getImageData(0, 0, w, h), k: w / src.width };
 }
 
 async function run() {
-  if (!state.img) return;
+  if (!state.work) return;
   const id = ++state.job;
   $('busy').hidden = false;
   // 표시 갱신 기회만 주고 진행 (rAF 는 백그라운드 탭에서 멈추므로 사용하지 않음)
   await new Promise((r) => setTimeout(r, 30));
-  const { data, k } = rasterize(state.img);
+  const { data, k } = rasterize(state.work);
   const payload = { img: { width: data.width, height: data.height, data: data.data }, k, opts: opts(), id };
   let res;
   try {
@@ -144,11 +162,7 @@ async function run() {
       res = convert(payload.img, k, payload.opts);
     }
   } catch (err) {
-    if (err.worker) {
-      // 워커를 쓸 수 없는 환경: 메인 스레드에서 재시도
-      worker = null;
-      return run();
-    }
+    if (err.worker) { worker = null; return run(); }
     console.error(err);
     if (id === state.job) { $('busy').hidden = true; alert('변환 실패: ' + err.message); }
     return;
@@ -158,6 +172,7 @@ async function run() {
   state.removedCanvas = maskCanvas(res.removed, res.maskW, res.maskH);
   $('busy').hidden = true;
   $('download').disabled = false;
+  if (!state.gridGuessed) { fillGridInputs(guessGrid(res)); state.gridGuessed = true; }
   updateStats();
   draw();
 }
@@ -172,11 +187,12 @@ function maskCanvas(mask, w, h) {
   return c;
 }
 
+// 단위/px (도면 실제 폭이 있으면 mm/px, 없으면 1)
 function scale() {
   const r = state.res;
   const wmm = parseFloat($('realWidth').value);
   if (!r || !(wmm > 0)) return 1;
-  const b = bounds(final());
+  const b = outlineBounds(r);
   return wmm / Math.max(1e-6, b.x1 - b.x0);
 }
 function bounds(r) {
@@ -195,21 +211,27 @@ function updateStats() {
   const r = final();
   const s = scale();
   const b = bounds(r);
-  $('scaleInfo').textContent = `1 px = ${s.toFixed(4)} mm · 도면 ${((b.x1 - b.x0) * s).toFixed(1)} × ${((b.y1 - b.y0) * s).toFixed(1)} mm`;
+  const unit = parseFloat($('realWidth').value) > 0 ? 'mm' : 'px';
+  $('scaleInfo').textContent = unit === 'mm'
+    ? `1 px = ${s.toFixed(4)} mm · 도면 ${((b.x1 - b.x0) * s).toFixed(1)} × ${((b.y1 - b.y0) * s).toFixed(1)} mm`
+    : `1 px = 1 mm (실제 폭을 넣으면 맞춰 줍니다) · 도면 ${(b.x1 - b.x0).toFixed(0)} × ${(b.y1 - b.y0).toFixed(0)}`;
+  $('gridUnit').textContent = unit;
   const pins = r.rects.filter((q) => q.pin).length;
-  const manual = r.rects.filter((q) => q.manual).length;
+  const manual = r.rects.filter((q) => q.manual && !q.grid).length;
+  const grid = r.rects.filter((q) => q.grid).length;
+  const extra = [manual && `직접 ${manual}`, grid && `배열 ${grid}`].filter(Boolean).join(', ');
   const rows = [
-    ['원본 크기', `${Math.round(r.width)} × ${Math.round(r.height)} px`],
+    ['원본 크기', `${state.work.width} × ${state.work.height} px`],
     ['선 (LINE)', r.lines.length],
     ['호 (ARC)', r.arcs.length],
     ['원 (CIRCLE)', r.circles.length],
-    ['핀 사각형', manual ? `${pins} (직접 지정 ${manual})` : pins],
+    ['핀 사각형', extra ? `${pins} (${extra})` : pins],
     ['기타 사각형', r.rects.length - pins],
     ['제거된 원문자', r.balloons.length],
     ['선 두께 추정', r.info.stroke.toFixed(2) + ' px'],
     ['처리 시간', r.info.ms + ' ms'],
   ];
-  $('stats').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('stats').innerHTML = rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join('');
 }
 
 $('download').addEventListener('click', () => {
@@ -222,74 +244,242 @@ $('download').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 
-// ───────── 핀 구멍 직접 지정 ─────────
-function setPinMode(on) {
-  state.pinMode = on;
-  $('pinMode').classList.toggle('on', on);
-  $('pinMode').textContent = on ? '■ 지정 모드 켜짐 (Esc 로 끄기)' : '□ 핀 구멍 지정 모드';
-  views.classList.toggle('pinmode', on);
-  $('foot').textContent = on
-    ? '지정 모드 · 드래그: 핀 구멍 사각형 그리기 · 클릭: 사각형 삭제 · 오른쪽/가운데 버튼 드래그: 이동 · 휠: 확대 · Ctrl+Z: 되돌리기 · Esc: 끄기'
-    : '휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 — 두 미리보기는 같이 움직입니다. 모든 처리는 브라우저 안에서만 이뤄집니다.';
-  draw();
+// ───────── 편집 이력 (되돌리기/다시) ─────────
+function snapshot(raster) {
+  return { work: raster ? cloneCanvas(state.work) : null, edits: JSON.stringify(state.edits) };
 }
-$('pinMode').addEventListener('click', () => {
-  if (!state.res) { toast('먼저 이미지를 불러오세요'); return; }
-  setPinMode(!state.pinMode);
-});
-function commit(mutator) {
-  state.history.push(JSON.stringify(state.edits));
-  mutator(state.edits);
-  updateEditButtons(); updateStats(); draw();
+// raster=true 이면 이미지 자체를 바꾸는 편집 (다시 변환 필요)
+function begin(raster) {
+  state.undo.push(snapshot(raster));
+  if (state.undo.length > 60) state.undo.shift();
+  state.redo = [];
 }
+function afterEdit(raster) {
+  if (raster) state.dark = null;
+  updateEditButtons();
+  if (raster) run(); else { updateStats(); draw(); }
+}
+function restore(from, to) {
+  const s = from.pop();
+  if (!s) return;
+  to.push(snapshot(!!s.work));
+  if (s.work) state.work = s.work;
+  state.edits = JSON.parse(s.edits);
+  if (s.work) { state.view = null; }
+  afterEdit(!!s.work);
+}
+const undo = () => restore(state.undo, state.redo);
+const redo = () => restore(state.redo, state.undo);
 function updateEditButtons() {
-  $('undoEdit').disabled = !state.history.length;
-  $('clearEdits').disabled = !(state.edits.add.length || state.edits.del.length);
-}
-function undo() {
-  if (!state.history.length) return;
-  state.edits = JSON.parse(state.history.pop());
-  updateEditButtons(); updateStats(); draw();
+  $('undoEdit').disabled = !state.undo.length;
+  $('redoEdit').disabled = !state.redo.length;
+  $('resetEdits').disabled = !state.undo.length;
+  $('gridClear').disabled = !state.edits.grid;
 }
 $('undoEdit').addEventListener('click', undo);
-$('clearEdits').addEventListener('click', () => commit((e) => { e.add = []; e.del = []; }));
-window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
-  if (e.key === 'Escape' && state.pinMode) setPinMode(false);
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+$('redoEdit').addEventListener('click', redo);
+$('resetEdits').addEventListener('click', () => {
+  if (!state.original) return;
+  begin(true);
+  state.work = cloneCanvas(state.original);
+  state.edits = { add: [], del: [], grid: null };
+  state.view = null;
+  afterEdit(true);
+  toast('원본 이미지로 되돌렸습니다 (되돌리기 가능)');
 });
 
-function toImage(cv, e) {
-  const r = cv.getBoundingClientRect(), v = state.view;
-  return [(e.clientX - r.left - v.tx) / v.s, (e.clientY - r.top - v.ty) / v.s];
+// ───────── 도구 ─────────
+const HINTS = {
+  pan: '이동 · 휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 · 단축키 V E B L P C R',
+  erase: '영역 지우기 · 지울 부분을 드래그하면 흰색으로 지우고 다시 변환합니다 · Esc: 이동 도구',
+  brush: '지우개 · 문지르면 지워집니다. 크기는 왼쪽 [지우개 크기] · Esc: 이동 도구',
+  line: '선 그리기 · 끊긴 선을 드래그로 이어 그립니다 (수평/수직 자동 맞춤) · Esc: 이동 도구',
+  pin: '핀 구멍 · 드래그: 사각형 추가(벽 중심에 맞춤) · 클릭: 사각형 삭제 · Esc: 이동 도구',
+  crop: '자르기 · 남길 영역을 드래그합니다 · Esc: 이동 도구',
+};
+function setTool(t) {
+  if (t !== 'pan' && !state.res) { toast('먼저 이미지를 불러오세요'); return; }
+  state.tool = t;
+  views.dataset.tool = t;
+  document.querySelectorAll('.tool[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+  $('foot').textContent = HINTS[t] + ' — 모든 처리는 브라우저 안에서만 이뤄집니다.';
+  draw();
+}
+document.querySelectorAll('.tool[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+setTool('pan');
+
+function rotate(dir) {
+  if (!state.work) return;
+  begin(true);
+  const W = state.work.width, H = state.work.height;
+  const c = document.createElement('canvas');
+  c.width = H; c.height = W;
+  const g = c.getContext('2d');
+  if (dir > 0) { g.translate(H, 0); g.rotate(Math.PI / 2); } else { g.translate(0, W); g.rotate(-Math.PI / 2); }
+  g.drawImage(state.work, 0, 0);
+  state.work = c;
+  state.edits = transformEdits(state.edits, dir > 0 ? (x, y) => [H - y, x] : (x, y) => [y, W - x]);
+  state.view = null;
+  afterEdit(true);
+}
+$('rotR').addEventListener('click', () => rotate(1));
+$('rotL').addEventListener('click', () => rotate(-1));
+
+function workCtx() { return state.work.getContext('2d'); }
+
+function normBox(a, b) {
+  return { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) };
 }
 
-function addBox(a, b) {
-  let box = { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) };
+function eraseBox(a, b) {
+  const r = normBox(a, b);
+  begin(true);
+  const g = workCtx();
+  g.fillStyle = '#fff';
+  g.fillRect(Math.floor(r.x0), Math.floor(r.y0), Math.ceil(r.x1 - r.x0) + 1, Math.ceil(r.y1 - r.y0) + 1);
+  afterEdit(true);
+}
+
+function cropBox(a, b) {
+  const r = normBox(a, b);
+  const x0 = Math.max(0, Math.floor(r.x0)), y0 = Math.max(0, Math.floor(r.y0));
+  const x1 = Math.min(state.work.width, Math.ceil(r.x1)), y1 = Math.min(state.work.height, Math.ceil(r.y1));
+  if (x1 - x0 < 8 || y1 - y0 < 8) { toast('자를 영역이 너무 작습니다'); return; }
+  begin(true);
+  const c = document.createElement('canvas');
+  c.width = x1 - x0; c.height = y1 - y0;
+  c.getContext('2d').drawImage(state.work, -x0, -y0);
+  state.work = c;
+  state.edits = transformEdits(state.edits, (x, y) => [x - x0, y - y0]);
+  state.view = null;
+  afterEdit(true);
+  setTool('pan');
+}
+
+function lineEnd(a, b) {
+  if (!$('snapLine').checked) return b;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const ang = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI) % 180;
+  if (ang < 8 || ang > 172) return [b[0], a[1]];
+  if (Math.abs(ang - 90) < 8) return [a[0], b[1]];
+  return b;
+}
+function drawLine(a, b) {
+  b = lineEnd(a, b);
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 2) return;
+  begin(true);
+  const g = workCtx();
+  g.strokeStyle = '#000';
+  g.lineWidth = Math.max(1, Math.round(state.res?.info?.stroke || 1.5));
+  g.lineCap = 'square';
+  g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  afterEdit(true);
+}
+
+function brushTo(p) {
+  const g = workCtx();
+  g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+  g.lineWidth = +$('brushSize').value; g.lineCap = 'round'; g.lineJoin = 'round';
+  const last = state.brushLast || p;
+  g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke();
+  state.brushLast = p;
+}
+
+function addPin(a, b) {
+  let box = normBox(a, b);
+  if (box.x1 - box.x0 < 2 || box.y1 - box.y0 < 2) return;
   if ($('snapEdit').checked) {
-    if (!state.dark) state.dark = darknessOf(state.img);
+    if (!state.dark) state.dark = darknessOf(state.work);
     box = snapRect(state.dark, box);
   }
-  commit((ed) => ed.add.push(box));
+  begin(false);
+  state.edits.add.push(box);
+  afterEdit(false);
 }
-
-function clickAt(p) {
+function clickPin(p) {
   const hit = rectAt(final().rects, p);
   if (!hit) { toast('삭제할 사각형이 없습니다. 드래그해서 그리세요'); return; }
-  commit((ed) => {
-    const i = ed.add.findIndex((m) => Math.abs(m.x0 - hit.x0) < 1e-6 && Math.abs(m.y0 - hit.y0) < 1e-6 && Math.abs(m.x1 - hit.x1) < 1e-6);
-    if (i >= 0) ed.add.splice(i, 1);
-    else ed.del.push([(hit.x0 + hit.x1) / 2, (hit.y0 + hit.y1) / 2]);
-  });
+  if (hit.grid) { toast('배열로 만든 사각형입니다. [배열 지우기] 또는 배열 값을 바꿔주세요'); return; }
+  begin(false);
+  const i = state.edits.add.findIndex((m) => Math.abs(m.x0 - hit.x0) < 1e-6 && Math.abs(m.y0 - hit.y0) < 1e-6 && Math.abs(m.x1 - hit.x1) < 1e-6);
+  if (i >= 0) state.edits.add.splice(i, 1);
+  else state.edits.del.push([(hit.x0 + hit.x1) / 2, (hit.y0 + hit.y1) / 2]);
+  afterEdit(false);
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  const key = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { state.draft = null; setTool('pan'); return; }
+  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop' };
+  if (map[key]) setTool(map[key]);
+  if (key === 'r') rotate(1);
+});
+
+// ───────── 핀 배열 자동 추가 ─────────
+function parseRC(text) {
+  const m = String(text).match(/(\d+)\s*[xX×*]\s*(\d+)/);
+  if (!m) return null;
+  const rows = +m[1], cols = +m[2];
+  if (!(rows >= 1 && cols >= 1 && rows * cols <= 400)) return null;
+  return { rows, cols };
+}
+const pad2 = (n) => String(n).padStart(2, '0');
+function fillGridInputs(g) {
+  if (!g) return;
+  state.gridPx = g;
+  const s = scale();
+  const v = (x) => +(x * s).toFixed(2);
+  $('gridRC').value = `${pad2(g.rows)} X ${pad2(g.cols)}`;
+  $('gW').value = v(g.w); $('gH').value = v(g.h);
+  $('gPX').value = v(g.px); $('gPY').value = v(g.py);
+  $('gCY').value = v(g.cy); $('gDX').value = v(g.dx || 0);
+}
+// 입력값(현재 단위) → 원본 px 기준 grid
+function gridFromInputs() {
+  const rc = parseRC($('gridRC').value);
+  if (!rc) return null;
+  const s = scale();
+  const n = (id) => parseFloat($(id).value) / s;
+  const g = { ...rc, w: n('gW'), h: n('gH'), px: n('gPX'), py: n('gPY'), cy: n('gCY'), dx: n('gDX') || 0 };
+  if (![g.w, g.h, g.px, g.py, g.cy].every((x) => isFinite(x) && x >= 0) || g.w <= 0 || g.h <= 0) return null;
+  return g;
+}
+function applyGrid(live) {
+  if (!state.res) { toast('먼저 이미지를 불러오세요'); return; }
+  const g = gridFromInputs();
+  if (!g) { toast('배열은 "행 X 열" 형식(예: 02 X 06)과 크기·피치 값을 입력하세요'); return; }
+  if (g.cols > 1 && g.px < g.w) toast('가로 피치가 핀 폭보다 작아 사각형이 겹칩니다');
+  if (!live) begin(false);
+  state.edits.grid = g;
+  state.gridPx = g;
+  afterEdit(false);
+  if (!live) toast(`핀 ${g.rows * g.cols}개를 외곽 폭 가운데에 배치했습니다`);
+}
+$('gridApply').addEventListener('click', () => applyGrid(false));
+$('gridClear').addEventListener('click', () => { begin(false); state.edits.grid = null; afterEdit(false); });
+$('gridGuess').addEventListener('click', () => {
+  if (!state.res) { toast('먼저 이미지를 불러오세요'); return; }
+  fillGridInputs(guessGrid(state.res, state.edits.add));
+  toast('인식된 핀에서 값을 채웠습니다');
+});
+// 배열이 적용된 상태에서 값을 바꾸면 바로 반영 (되돌리기 항목은 만들지 않음)
+['gridRC', 'gW', 'gH', 'gPX', 'gPY', 'gCY', 'gDX'].forEach((id) => $(id).addEventListener('input', () => {
+  const g = gridFromInputs();
+  if (g) state.gridPx = g;
+  if (state.edits.grid && g) applyGrid(true);
+}));
 
 // ───────── 미리보기 (동기화된 확대/이동) ─────────
 function fitView() {
-  const r = state.res || (state.img && { width: state.img.naturalWidth, height: state.img.naturalHeight });
-  if (!r) return;
+  const src = state.work;
+  if (!src) return;
   const W = cvSrc.clientWidth, H = cvSrc.clientHeight;
-  const s = Math.min(W / r.width, H / r.height) * 0.92;
-  state.view = { s, tx: (W - r.width * s) / 2, ty: (H - r.height * s) / 2 };
+  const s = Math.min(W / src.width, H / src.height) * 0.92;
+  state.view = { s, tx: (W - src.width * s) / 2, ty: (H - src.height * s) / 2 };
 }
 
 function prep(cv) {
@@ -302,43 +492,64 @@ function prep(cv) {
   return g;
 }
 
-function drawEditOverlay(g, r, v) {
-  if (!state.pinMode) return;
-  g.lineWidth = 1.5 / v.s;
-  // 지정 모드에서는 사각형을 구분해 보여줌 (저장은 한 색상)
-  for (const q of r.rects) {
-    g.strokeStyle = q.manual ? '#ffb547' : 'rgba(55,226,160,.9)';
-    g.setLineDash(q.manual ? [] : [4 / v.s, 3 / v.s]);
-    g.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
-  }
-  g.setLineDash([]);
-  if (state.draft) {
-    const [a, b] = state.draft;
-    g.strokeStyle = '#ffb547'; g.setLineDash([5 / v.s, 4 / v.s]);
-    g.fillStyle = 'rgba(255,181,71,.12)';
-    g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
-    g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+function drawOverlay(g, r, v) {
+  const t = state.tool;
+  if (t === 'pin' && r) {
+    g.lineWidth = 1.5 / v.s;
+    for (const q of r.rects) {
+      g.strokeStyle = q.grid ? '#4cc3ff' : q.manual ? '#ffb547' : 'rgba(55,226,160,.9)';
+      g.setLineDash(q.manual ? [] : [4 / v.s, 3 / v.s]);
+      g.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+    }
     g.setLineDash([]);
+  }
+  const d = state.draft;
+  if (d) {
+    g.lineWidth = 1.5 / v.s;
+    if (d.kind === 'line') {
+      const b = lineEnd(d.a, d.b);
+      g.strokeStyle = '#ff4d6d';
+      g.beginPath(); g.moveTo(d.a[0], d.a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    } else {
+      const q = normBox(d.a, d.b);
+      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'] }[d.kind];
+      if (d.kind === 'crop') {
+        // 잘려나갈 바깥을 어둡게
+        g.fillStyle = 'rgba(0,0,0,.45)';
+        const W = state.work.width, H = state.work.height;
+        g.fillRect(0, 0, W, q.y0); g.fillRect(0, q.y1, W, H - q.y1);
+        g.fillRect(0, q.y0, q.x0, q.y1 - q.y0); g.fillRect(q.x1, q.y0, W - q.x1, q.y1 - q.y0);
+      } else {
+        g.fillStyle = col[0]; g.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+      }
+      g.strokeStyle = col[1]; g.setLineDash([5 / v.s, 4 / v.s]);
+      g.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+      g.setLineDash([]);
+    }
+  }
+  if (t === 'brush' && state.hover) {
+    g.lineWidth = 1 / v.s; g.strokeStyle = '#ff4d6d';
+    g.beginPath(); g.arc(state.hover[0], state.hover[1], +$('brushSize').value / 2, 0, Math.PI * 2); g.stroke();
   }
 }
 
 function draw() {
-  if (!state.img) return;
+  if (!state.work) return;
   if (!state.view) fitView();
   const v = state.view;
   const r = state.res ? final() : null;
-  // 변환 전
+  // 변환 전 (편집 중인 원본)
   let g = prep(cvSrc);
   g.save();
   g.translate(v.tx, v.ty); g.scale(v.s, v.s);
   g.imageSmoothingEnabled = v.s < 2;
-  g.drawImage(state.img, 0, 0);
-  if (r && $('showRemoved').checked && state.removedCanvas) {
+  g.drawImage(state.work, 0, 0);
+  if (r && $('showRemoved').checked && state.removedCanvas && Math.abs(r.width - state.work.width) < 1) {
     g.globalAlpha = 0.85;
     g.drawImage(state.removedCanvas, 0, 0, r.width, r.height);
     g.globalAlpha = 1;
   }
-  if (r) drawEditOverlay(g, r, v);
+  drawOverlay(g, r, v);
   g.restore();
 
   // 변환 후 — DXF 와 같게 한 색상
@@ -346,7 +557,7 @@ function draw() {
   if (!r) return;
   g.save();
   g.translate(v.tx, v.ty); g.scale(v.s, v.s);
-  if ($('ghost').checked) { g.globalAlpha = 0.18; g.filter = 'invert(1)'; g.drawImage(state.img, 0, 0); g.filter = 'none'; g.globalAlpha = 1; }
+  if ($('ghost').checked) { g.globalAlpha = 0.18; g.filter = 'invert(1)'; g.drawImage(state.work, 0, 0); g.filter = 'none'; g.globalAlpha = 1; }
   g.lineWidth = 1.4 / v.s; g.lineCap = 'round';
   g.strokeStyle = '#e9eef4';
   g.beginPath();
@@ -360,16 +571,21 @@ function draw() {
     const d = 2.2 / v.s;
     for (const l of r.lines) { g.fillRect(l.x1 - d, l.y1 - d, 2 * d, 2 * d); g.fillRect(l.x2 - d, l.y2 - d, 2 * d, 2 * d); }
   }
-  drawEditOverlay(g, r, v);
+  drawOverlay(g, r, v);
   g.restore();
+}
+
+function toImage(cv, e) {
+  const rc = cv.getBoundingClientRect(), v = state.view;
+  return [(e.clientX - rc.left - v.tx) / v.s, (e.clientY - rc.top - v.ty) / v.s];
 }
 
 for (const cv of [cvSrc, cvDst]) {
   cv.addEventListener('wheel', (e) => {
     if (!state.view) return;
     e.preventDefault();
-    const rect = cv.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const rc = cv.getBoundingClientRect();
+    const mx = e.clientX - rc.left, my = e.clientY - rc.top;
     const f = Math.exp(-e.deltaY * 0.0015);
     const v = state.view;
     v.tx = mx - (mx - v.tx) * f; v.ty = my - (my - v.ty) * f; v.s *= f;
@@ -380,31 +596,44 @@ for (const cv of [cvSrc, cvDst]) {
   cv.addEventListener('pointerdown', (e) => {
     if (!state.view) return;
     cv.setPointerCapture(e.pointerId);
-    const boxing = state.pinMode && e.button === 0 && state.res;
-    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, boxing, start: boxing ? toImage(cv, e) : null };
+    const p = toImage(cv, e);
+    const editing = e.button === 0 && state.tool !== 'pan' && state.res;
+    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, editing, a: p };
+    if (editing && state.tool === 'brush') { begin(true); state.brushLast = null; brushTo(p); draw(); }
   });
   cv.addEventListener('pointermove', (e) => {
+    const p = state.view ? toImage(cv, e) : null;
+    if (state.tool === 'brush') { state.hover = p; if (!drag) draw(); }
     if (!drag) return;
-    if (drag.boxing) {
-      state.draft = [drag.start, toImage(cv, e)];
+    if (drag.editing) {
+      if (state.tool === 'brush') brushTo(p);
+      else state.draft = { kind: state.tool, a: drag.a, b: p };
     } else {
       state.view.tx += e.clientX - drag.x; state.view.ty += e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
     }
     draw();
   });
+  cv.addEventListener('pointerleave', () => { if (state.hover) { state.hover = null; draw(); } });
   cv.addEventListener('pointerup', (e) => {
     if (!drag) return;
-    const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
-    if (drag.boxing) {
-      state.draft = null;
-      if (moved < 5) clickAt(toImage(cv, e));
-      else addBox(drag.start, toImage(cv, e));
+    const d = drag; drag = null;
+    state.draft = null;
+    if (!d.editing) { draw(); return; }
+    const p = toImage(cv, e);
+    const moved = Math.hypot(e.clientX - d.sx, e.clientY - d.sy);
+    const t = state.tool;
+    if (t === 'brush') { state.brushLast = null; afterEdit(true); return; }
+    if (t === 'pin') { moved < 5 ? clickPin(p) : addPin(d.a, p); }
+    else if (moved >= 5) {
+      if (t === 'erase') eraseBox(d.a, p);
+      else if (t === 'line') drawLine(d.a, p);
+      else if (t === 'crop') cropBox(d.a, p);
     }
-    drag = null;
     draw();
   });
-  cv.addEventListener('dblclick', () => { if (!state.pinMode) { fitView(); draw(); } });
+  cv.addEventListener('dblclick', () => { if (state.tool === 'pan') { fitView(); draw(); } });
 }
-new ResizeObserver(() => draw()).observe($('views'));
+new ResizeObserver(() => draw()).observe(views);
 labels();
+updateEditButtons();

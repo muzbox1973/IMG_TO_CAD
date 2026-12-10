@@ -41,14 +41,41 @@
     </section>
 
     <section>
-      <h3>핀 구멍 직접 지정</h3>
-      <button id="pinMode" class="btn block">□ 핀 구멍 지정 모드</button>
-      <div class="hint" id="pinHint">자동 인식이 틀린 핀만 고치세요. 모드를 켜고 핀 구멍을 드래그하면 벽 중심에 맞춰 사각형 1개로 그립니다. 사각형을 클릭하면 삭제됩니다.</div>
+      <h3>이미지 편집</h3>
+      <div class="hint">원본 위 도구 모음에서 도구를 고른 뒤 원본(또는 결과) 위를 드래그합니다. 편집하면 자동으로 다시 변환합니다.</div>
+      <label class="row" id="brushRow">
+        <span>지우개 크기 <em id="brushVal">12 px</em></span>
+        <input id="brushSize" type="range" min="2" max="80" step="1" value="12" />
+      </label>
+      <label class="check"><input id="snapEdit" type="checkbox" checked /> 핀 구멍: 벽 중심에 자동 맞춤</label>
+      <label class="check"><input id="snapLine" type="checkbox" checked /> 선 그리기: 수평/수직 자동 맞춤</label>
       <div class="btnrow">
-        <button id="undoEdit" class="btn sm" disabled>되돌리기</button>
-        <button id="clearEdits" class="btn sm" disabled>지정 모두 지우기</button>
+        <button id="undoEdit" class="btn sm" disabled title="Ctrl+Z">↶ 되돌리기</button>
+        <button id="redoEdit" class="btn sm" disabled title="Ctrl+Y">↷ 다시</button>
+        <button id="resetEdits" class="btn sm" disabled>원본으로</button>
       </div>
-      <label class="check"><input id="snapEdit" type="checkbox" checked /> 벽 중심에 자동 맞춤</label>
+    </section>
+
+    <section>
+      <h3>핀 구멍 배열 자동 추가</h3>
+      <div class="hint">행 × 열을 입력하면 커넥터 외곽 폭의 <b>가운데</b>에 맞춰 사각형을 배치합니다. 단위 <b id="gridUnit">px</b></div>
+      <label class="row">
+        <span>배열 (행 X 열)</span>
+        <input id="gridRC" type="text" value="2 X 6" placeholder="예: 2 X 6" />
+      </label>
+      <div class="grid2">
+        <label>핀 폭<input id="gW" type="number" step="0.1" min="0" /></label>
+        <label>핀 높이<input id="gH" type="number" step="0.1" min="0" /></label>
+        <label>가로 피치<input id="gPX" type="number" step="0.1" min="0" /></label>
+        <label>세로 피치<input id="gPY" type="number" step="0.1" min="0" /></label>
+        <label>세로 중심(위에서)<input id="gCY" type="number" step="0.1" /></label>
+        <label>가로 오프셋<input id="gDX" type="number" step="0.1" value="0" /></label>
+      </div>
+      <div class="btnrow">
+        <button id="gridGuess" class="btn sm" title="인식된 핀에서 크기·피치·위치를 가져옵니다">인식값으로 채우기</button>
+        <button id="gridApply" class="btn sm primary">배열 적용</button>
+        <button id="gridClear" class="btn sm" disabled>배열 지우기</button>
+      </div>
     </section>
 
     <section>
@@ -73,6 +100,17 @@
         <span>변환 전 · 원본</span>
         <label class="check sm"><input id="showRemoved" type="checkbox" checked /> 제거 영역 표시</label>
       </div>
+      <div class="tools" id="tools">
+        <button class="tool on" data-tool="pan" title="이동 (V)">✋ 이동</button>
+        <button class="tool" data-tool="erase" title="영역 지우기 (E): 드래그한 사각 영역을 지움">▭ 영역 지우기</button>
+        <button class="tool" data-tool="brush" title="지우개 (B): 문질러서 지움">◯ 지우개</button>
+        <button class="tool" data-tool="line" title="선 그리기 (L): 끊긴 선을 이어줌">╱ 선 그리기</button>
+        <button class="tool" data-tool="pin" title="핀 구멍 (P): 드래그로 사각형 추가, 클릭으로 사각형 삭제">□ 핀 구멍</button>
+        <button class="tool" data-tool="crop" title="자르기 (C): 남길 영역을 드래그">✂ 자르기</button>
+        <span class="sep"></span>
+        <button class="tool act" id="rotL" title="왼쪽으로 90° 회전">⟲</button>
+        <button class="tool act" id="rotR" title="오른쪽으로 90° 회전 (R)">⟳</button>
+      </div>
       <canvas id="cvSrc"></canvas>
     </div>
     <div class="view dark">
@@ -92,7 +130,7 @@
     <div class="busy" id="busy" hidden>변환 중…</div>
   </section>
 </main>
-<footer class="foot" id="foot">휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 — 두 미리보기는 같이 움직입니다. 모든 처리는 브라우저 안에서만 이뤄집니다.</footer>
+<footer class="foot" id="foot"></footer>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>
