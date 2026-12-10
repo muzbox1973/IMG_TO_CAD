@@ -115,7 +115,89 @@ export function applyEdits(res, edits) {
     circles = circles.filter((c) => !(inside([c.cx, c.cy], E) && c.r < big));
   }
   rects = rects.concat(adds.map((m) => ({ ...m, pin: true, manual: true, layer: 'OUTLINE' })));
+  // 직접 그린 원·호
+  circles = circles.concat((edits.circles || []).map((c) => ({ ...c, manual: true })));
+  arcs = arcs.concat((edits.arcs || []).map((a) => ({ ...a, manual: true })));
+  // 모서리 라운드: 클릭한 두 선을 찾아 잘라내고 접하는 호를 넣음
+  lines = lines.slice();
+  for (const f of edits.fillets || []) {
+    const i = nearestLine(lines, f.p1), j = nearestLine(lines, f.p2, i);
+    if (i < 0 || j < 0) continue;
+    const out = fillet(lines[i], lines[j], f.r, f.p1, f.p2);
+    if (!out) continue;
+    lines[i] = out.l1; lines[j] = out.l2;
+    arcs = arcs.concat([{ ...out.arc, manual: true }]);
+  }
   return { ...res, lines, arcs, circles, rects };
+}
+
+// 점에서 선분까지 거리
+export function segDist(l, p) {
+  const dx = l.x2 - l.x1, dy = l.y2 - l.y1;
+  const L2 = dx * dx + dy * dy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((p[0] - l.x1) * dx + (p[1] - l.y1) * dy) / L2));
+  return Math.hypot(l.x1 + t * dx - p[0], l.y1 + t * dy - p[1]);
+}
+export function nearestLine(lines, p, skip = -1, maxD = 25) {
+  let bi = -1, bd = maxD;
+  lines.forEach((l, i) => { if (i === skip) return; const d = segDist(l, p); if (d < bd) { bd = d; bi = i; } });
+  return bi;
+}
+
+// 두 선(무한 연장) 교점 P 기준, 클릭한 쪽을 남기고 반지름 r 로 라운드
+export function fillet(a, b, r, pa, pb) {
+  const d1 = [a.x2 - a.x1, a.y2 - a.y1], d2 = [b.x2 - b.x1, b.y2 - b.y1];
+  const den = d1[0] * d2[1] - d1[1] * d2[0];
+  if (Math.abs(den) < 1e-9 * Math.hypot(...d1) * Math.hypot(...d2) + 1e-12) return null; // 평행
+  const t = ((b.x1 - a.x1) * d2[1] - (b.y1 - a.y1) * d2[0]) / den;
+  const P = [a.x1 + t * d1[0], a.y1 + t * d1[1]];
+  // 남길 끝점: 클릭 위치가 있는 쪽 (교점에서 클릭점 방향)
+  const far = (l, pc) => {
+    const ends = [[l.x1, l.y1], [l.x2, l.y2]];
+    const dir = [pc[0] - P[0], pc[1] - P[1]];
+    const sc = ends.map((e) => (e[0] - P[0]) * dir[0] + (e[1] - P[1]) * dir[1]);
+    return sc[0] >= sc[1] ? ends[0] : ends[1];
+  };
+  const e1 = far(a, pa || [a.x1, a.y1]), e2 = far(b, pb || [b.x1, b.y1]);
+  const len1 = Math.hypot(e1[0] - P[0], e1[1] - P[1]), len2 = Math.hypot(e2[0] - P[0], e2[1] - P[1]);
+  if (len1 < 1e-6 || len2 < 1e-6) return null;
+  const u1 = [(e1[0] - P[0]) / len1, (e1[1] - P[1]) / len1], u2 = [(e2[0] - P[0]) / len2, (e2[1] - P[1]) / len2];
+  const cos = Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]));
+  const th = Math.acos(cos);
+  if (th < 1e-3 || th > Math.PI - 1e-3) return null;
+  const tl = r / Math.tan(th / 2);
+  if (tl > len1 + 1e-6 || tl > len2 + 1e-6) return null; // 반지름이 너무 큼
+  const T1 = [P[0] + u1[0] * tl, P[1] + u1[1] * tl], T2 = [P[0] + u2[0] * tl, P[1] + u2[1] * tl];
+  const bis = [u1[0] + u2[0], u1[1] + u2[1]], bl = Math.hypot(...bis);
+  const dc = r / Math.sin(th / 2);
+  const C = [P[0] + bis[0] / bl * dc, P[1] + bis[1] / bl * dc];
+  const a0 = Math.atan2(T1[1] - C[1], T1[0] - C[0]), a1 = Math.atan2(T2[1] - C[1], T2[0] - C[0]);
+  let sweep = a1 - a0;
+  while (sweep > Math.PI) sweep -= 2 * Math.PI;
+  while (sweep <= -Math.PI) sweep += 2 * Math.PI;
+  return {
+    l1: { ...a, x1: T1[0], y1: T1[1], x2: e1[0], y2: e1[1] },
+    l2: { ...b, x1: T2[0], y1: T2[1], x2: e2[0], y2: e2[1] },
+    arc: { cx: C[0], cy: C[1], r, a0, sweep, layer: 'OUTLINE' },
+    P, tl,
+  };
+}
+
+// 세 점을 지나는 호 (시작 → 경유 → 끝)
+export function arc3(p1, p2, p3) {
+  const [ax, ay] = p1, [bx, by] = p2, [cx, cy] = p3;
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  if (Math.abs(d) < 1e-6) return null;
+  const ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+  const uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+  const r = Math.hypot(ax - ux, ay - uy);
+  const ang = (x, y) => Math.atan2(y - uy, x - ux);
+  const a0 = ang(ax, ay), am = ang(bx, by), a1 = ang(cx, cy);
+  const norm = (v) => { v %= 2 * Math.PI; return v < 0 ? v + 2 * Math.PI : v; };
+  // 경유점이 반시계(+) 방향 범위 안에 있으면 + 방향, 아니면 - 방향
+  const ccw = norm(am - a0) < norm(a1 - a0);
+  const sweep = ccw ? norm(a1 - a0) : -norm(a0 - a1);
+  return { cx: ux, cy: uy, r, a0, sweep, layer: 'OUTLINE' };
 }
 
 // 클릭 위치를 포함하는 가장 작은 사각형
@@ -135,7 +217,16 @@ export function transformEdits(edits, fn) {
     const a = fn(r.x0, r.y0), b = fn(r.x1, r.y1);
     return { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) };
   };
-  return { add: edits.add.map(tr), del: edits.del.map(([x, y]) => fn(x, y)), grid: null };
+  // 벡터 편집(원·호·라운드)은 회전/자르기 때 좌표를 같이 옮김 (회전은 각도도 돌림)
+  const o = fn(0, 0), ex = fn(1, 0);
+  const rot = Math.atan2(ex[1] - o[1], ex[0] - o[0]);
+  const pt = ([x, y]) => fn(x, y);
+  return {
+    add: edits.add.map(tr), del: edits.del.map(pt), grid: null,
+    circles: (edits.circles || []).map((c) => { const [cx, cy] = fn(c.cx, c.cy); return { ...c, cx, cy }; }),
+    arcs: (edits.arcs || []).map((a) => { const [cx, cy] = fn(a.cx, a.cy); return { ...a, cx, cy, a0: a.a0 + rot }; }),
+    fillets: (edits.fillets || []).map((f) => ({ ...f, p1: pt(f.p1), p2: pt(f.p2) })),
+  };
 }
 
 // ───────── 핀 배열 자동 추가 ─────────

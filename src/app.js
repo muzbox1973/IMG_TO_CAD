@@ -1,5 +1,5 @@
 import { toDXF } from './dxf.js';
-import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds } from './manual.js';
+import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds, nearestLine, fillet, arc3 } from './manual.js';
 
 const $ = (id) => document.getElementById(id);
 const cvSrc = $('cvSrc'), cvDst = $('cvDst');
@@ -9,13 +9,15 @@ const state = {
   work: null,                          // 편집 중인 원본 이미지 (canvas)
   name: 'drawing', res: null, removedCanvas: null, view: null, job: 0,
   dark: null,                          // 스냅용 어두움 맵 (work 기준, 편집 시 무효화)
-  edits: { add: [], del: [], grid: null },
+  edits: newEdits(),
   undo: [], redo: [],
   tool: 'pan',
   draft: null,                         // 드래그 중 미리보기 {kind, a, b}
   hover: null,                         // 지우개 커서 위치
 };
+function newEdits() { return { add: [], del: [], grid: null, area: null, circles: [], arcs: [], fillets: [] }; }
 const final = () => applyEdits(state.res, state.edits);
+if (location.hostname === "localhost") window.__state = state; // 개발용 점검
 
 let worker = null;
 try { worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch { worker = null; }
@@ -52,7 +54,7 @@ function loadBlob(blob, name) {
     state.name = (name || 'drawing').replace(/\.[^.]+$/, '');
     state.view = null;
     state.dark = null;
-    state.edits = { add: [], del: [], grid: null };
+    state.edits = newEdits();
     state.undo = []; state.redo = [];
     state.gridGuessed = false;
     updateEditButtons();
@@ -95,7 +97,7 @@ $('pasteBtn').addEventListener('click', async () => {
 views.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) loadBlob(f, f.name); });
 
 // ───────── 설정 ─────────
-const optIds = ['threshold', 'mergeGap', 'tolerance', 'removeAnnotations', 'removeText', 'detectRects', 'fitArcs'];
+const optIds = ['threshold', 'mergeGap', 'tolerance', 'joinGap', 'removeAnnotations', 'removeText', 'detectRects', 'fitArcs', 'straighten'];
 function opts() {
   return {
     threshold: +$('threshold').value,
@@ -105,6 +107,8 @@ function opts() {
     removeText: $('removeText').checked,
     detectRects: $('detectRects').checked,
     fitArcs: $('fitArcs').checked,
+    joinGap: +$('joinGap').value,
+    straighten: $('straighten').checked,
   };
 }
 function labels() {
@@ -112,6 +116,7 @@ function labels() {
   $('thrVal').textContent = o.threshold ? o.threshold : '자동';
   $('gapVal').textContent = o.mergeGap.toFixed(1) + ' px';
   $('tolVal').textContent = o.tolerance.toFixed(1) + ' px';
+  $('joinVal').textContent = o.joinGap ? o.joinGap + ' px' : '끔';
   $('brushVal').textContent = $('brushSize').value + ' px';
 }
 let deb;
@@ -216,6 +221,7 @@ function updateStats() {
     ? `1 px = ${s.toFixed(4)} mm · 도면 ${((b.x1 - b.x0) * s).toFixed(1)} × ${((b.y1 - b.y0) * s).toFixed(1)} mm`
     : `1 px = 1 mm (실제 폭을 넣으면 맞춰 줍니다) · 도면 ${(b.x1 - b.x0).toFixed(0)} × ${(b.y1 - b.y0).toFixed(0)}`;
   $('gridUnit').textContent = unit;
+  $('filletUnit').textContent = unit;
   const pins = r.rects.filter((q) => q.pin).length;
   const manual = r.rects.filter((q) => q.manual && !q.grid).length;
   const grid = r.rects.filter((q) => q.grid).length;
@@ -274,7 +280,7 @@ function updateEditButtons() {
   $('undoEdit').disabled = !state.undo.length;
   $('redoEdit').disabled = !state.redo.length;
   $('resetEdits').disabled = !state.undo.length;
-  $('gridClear').disabled = !state.edits.grid;
+  $('gridClear').disabled = !state.edits.grid && !state.edits.area;
 }
 $('undoEdit').addEventListener('click', undo);
 $('redoEdit').addEventListener('click', redo);
@@ -282,7 +288,7 @@ $('resetEdits').addEventListener('click', () => {
   if (!state.original) return;
   begin(true);
   state.work = cloneCanvas(state.original);
-  state.edits = { add: [], del: [], grid: null };
+  state.edits = newEdits();
   state.view = null;
   afterEdit(true);
   toast('원본 이미지로 되돌렸습니다 (되돌리기 가능)');
@@ -296,10 +302,15 @@ const HINTS = {
   line: '선 그리기 · 끊긴 선을 드래그로 이어 그립니다 (수평/수직 자동 맞춤) · Esc: 이동 도구',
   pin: '핀 구멍 · 드래그: 사각형 추가(벽 중심에 맞춤) · 클릭: 사각형 삭제 · Esc: 이동 도구',
   crop: '자르기 · 남길 영역을 드래그합니다 · Esc: 이동 도구',
+  area: '핀 영역 · 핀을 넣을 빈 영역을 드래그하면 연한 파란 사각형으로 표시되고, 왼쪽 [핀 구멍 배열]이 그 높이(세로 가운데)에 외곽 폭 가운데 정렬로 놓입니다 · Esc: 이동 도구',
+  circle: '원 · 중심에서 바깥으로 드래그하면 결과 도면에 원이 추가됩니다 (선 끝점에 자동 맞춤) · Esc: 이동 도구',
+  arc: '호 · 시작점 → 경유점 → 끝점을 차례로 클릭합니다 · Esc: 취소',
+  fillet: '모서리 라운드 · 둥글게 할 선 두 개를 차례로 클릭합니다 (남길 쪽을 클릭). 반지름은 왼쪽 [라운드 반지름] · Esc: 취소',
 };
 function setTool(t) {
   if (t !== 'pan' && !state.res) { toast('먼저 이미지를 불러오세요'); return; }
   state.tool = t;
+  state.pick = [];
   views.dataset.tool = t;
   document.querySelectorAll('.tool[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('foot').textContent = HINTS[t] + ' — 모든 처리는 브라우저 안에서만 이뤄집니다.';
@@ -407,14 +418,69 @@ function clickPin(p) {
   afterEdit(false);
 }
 
+// ───────── 벡터 그리기 (원 · 호 · 모서리 라운드) — 결과 도면에 바로 반영 ─────────
+const vecTools = new Set(['circle', 'arc', 'fillet']);
+function snapPt(p) {
+  if (!$('snapPt').checked || !state.res || !state.view) return p;
+  const r = final(), lim = 9 / state.view.s;
+  let best = p, bd = lim;
+  const tryP = (x, y) => { const d = Math.hypot(x - p[0], y - p[1]); if (d < bd) { bd = d; best = [x, y]; } };
+  for (const l of r.lines) { tryP(l.x1, l.y1); tryP(l.x2, l.y2); }
+  for (const a of r.arcs) { tryP(a.cx + a.r * Math.cos(a.a0), a.cy + a.r * Math.sin(a.a0)); tryP(a.cx + a.r * Math.cos(a.a0 + a.sweep), a.cy + a.r * Math.sin(a.a0 + a.sweep)); }
+  for (const q of r.rects) { tryP(q.x0, q.y0); tryP(q.x1, q.y0); tryP(q.x0, q.y1); tryP(q.x1, q.y1); }
+  return best;
+}
+function filletRadiusPx() {
+  const v = parseFloat($('filletR').value);
+  return v > 0 ? v / scale() : 0;
+}
+function addCircle(c, p) {
+  const r = Math.hypot(p[0] - c[0], p[1] - c[1]);
+  if (r < 1) return;
+  begin(false);
+  state.edits.circles.push({ cx: c[0], cy: c[1], r, layer: 'OUTLINE' });
+  afterEdit(false);
+}
+function clickArc(p) {
+  state.pick.push(snapPt(p));
+  if (state.pick.length < 3) { draw(); return; }
+  const a = arc3(...state.pick);
+  state.pick = [];
+  if (!a) { toast('세 점이 한 줄 위에 있어 호를 만들 수 없습니다'); draw(); return; }
+  begin(false);
+  state.edits.arcs.push(a);
+  afterEdit(false);
+}
+function clickFillet(p) {
+  const lines = final().lines;
+  const lim = 12 / state.view.s;
+  const i = nearestLine(lines, p, -1, lim);
+  if (i < 0) { toast('선을 클릭하세요 (사각형·호는 라운드 대상이 아닙니다)'); return; }
+  if (!state.pick.length) { state.pick = [p]; draw(); return; }
+  const first = state.pick[0];
+  const i1 = nearestLine(lines, first, -1, lim);
+  const i2 = nearestLine(lines, p, i1, lim);
+  state.pick = [];
+  if (i2 < 0) { toast('두 번째 선을 다른 선으로 클릭하세요'); draw(); return; }
+  const r = filletRadiusPx();
+  if (!(r > 0)) { toast('라운드 반지름을 입력하세요'); draw(); return; }
+  const out = fillet(lines[i1], lines[i2], r, first, p);
+  if (!out) { toast('라운드를 만들 수 없습니다 (평행한 선이거나 반지름이 선보다 큽니다)'); draw(); return; }
+  begin(false);
+  state.edits.fillets.push({ p1: first, p2: p, r });
+  afterEdit(false);
+  toast('모서리를 라운드 처리했습니다');
+}
+$('filletR').addEventListener('keydown', (e) => e.stopPropagation());
+
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   const key = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape') { state.draft = null; setTool('pan'); return; }
-  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop' };
+  if (e.key === 'Escape') { state.draft = null; if (state.pick && state.pick.length) { state.pick = []; draw(); return; } setTool('pan'); return; }
+  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area' };
   if (map[key]) setTool(map[key]);
   if (key === 'r') rotate(1);
 });
@@ -460,7 +526,23 @@ function applyGrid(live) {
   if (!live) toast(`핀 ${g.rows * g.cols}개를 외곽 폭 가운데에 배치했습니다`);
 }
 $('gridApply').addEventListener('click', () => applyGrid(false));
-$('gridClear').addEventListener('click', () => { begin(false); state.edits.grid = null; afterEdit(false); });
+$('gridClear').addEventListener('click', () => { begin(false); state.edits.grid = null; state.edits.area = null; afterEdit(false); });
+// 핀 영역: 드래그한 연한 파란 사각형의 세로 가운데에 배열을 놓음
+function setArea(a, b) {
+  const box = normBox(a, b);
+  if (box.y1 - box.y0 < 2) return;
+  const s = scale();
+  $('gCY').value = +(((box.y0 + box.y1) / 2) * s).toFixed(2);
+  const g = gridFromInputs();
+  if (!g) { toast('먼저 [핀 구멍 배열]에 "행 X 열"과 크기·피치를 입력하세요'); return; }
+  begin(false);
+  state.edits.area = box;
+  state.edits.grid = g;
+  state.gridPx = g;
+  afterEdit(false);
+  const hh = (g.rows - 1) * g.py + g.h;
+  toast(hh > box.y1 - box.y0 + 1 ? `핀 ${g.rows * g.cols}개 배치 — 배열 높이가 영역보다 큽니다` : `핀 ${g.rows * g.cols}개를 영역 높이에 배치했습니다`);
+}
 $('gridGuess').addEventListener('click', () => {
   if (!state.res) { toast('먼저 이미지를 불러오세요'); return; }
   fillGridInputs(guessGrid(state.res, state.edits.add));
@@ -494,7 +576,12 @@ function prep(cv) {
 
 function drawOverlay(g, r, v) {
   const t = state.tool;
-  if (t === 'pin' && r) {
+  const ar = state.edits.area;
+  if (ar) {
+    g.fillStyle = 'rgba(76,195,255,.16)'; g.fillRect(ar.x0, ar.y0, ar.x1 - ar.x0, ar.y1 - ar.y0);
+    g.strokeStyle = 'rgba(76,195,255,.85)'; g.lineWidth = 1 / v.s; g.strokeRect(ar.x0, ar.y0, ar.x1 - ar.x0, ar.y1 - ar.y0);
+  }
+  if ((t === 'pin' || t === 'area') && r) {
     g.lineWidth = 1.5 / v.s;
     for (const q of r.rects) {
       g.strokeStyle = q.grid ? '#4cc3ff' : q.manual ? '#ffb547' : 'rgba(55,226,160,.9)';
@@ -504,7 +591,7 @@ function drawOverlay(g, r, v) {
     g.setLineDash([]);
   }
   const d = state.draft;
-  if (d) {
+  if (d && d.kind !== 'circle') {
     g.lineWidth = 1.5 / v.s;
     if (d.kind === 'line') {
       const b = lineEnd(d.a, d.b);
@@ -512,7 +599,7 @@ function drawOverlay(g, r, v) {
       g.beginPath(); g.moveTo(d.a[0], d.a[1]); g.lineTo(b[0], b[1]); g.stroke();
     } else {
       const q = normBox(d.a, d.b);
-      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'] }[d.kind];
+      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'], area: ['rgba(76,195,255,.16)', '#4cc3ff'] }[d.kind];
       if (d.kind === 'crop') {
         // 잘려나갈 바깥을 어둡게
         g.fillStyle = 'rgba(0,0,0,.45)';
@@ -526,6 +613,36 @@ function drawOverlay(g, r, v) {
       g.strokeRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
       g.setLineDash([]);
     }
+  }
+  if (vecTools.has(t) && r) {
+    g.lineWidth = 2 / v.s;
+    // 직접 그린 원·호·라운드는 파란색으로 표시
+    g.strokeStyle = '#4cc3ff';
+    g.beginPath();
+    for (const c of r.circles) if (c.manual) { g.moveTo(c.cx + c.r, c.cy); g.arc(c.cx, c.cy, c.r, 0, Math.PI * 2); }
+    for (const a of r.arcs) if (a.manual) { g.moveTo(a.cx + a.r * Math.cos(a.a0), a.cy + a.r * Math.sin(a.a0)); g.arc(a.cx, a.cy, a.r, a.a0, a.a0 + a.sweep, a.sweep < 0); }
+    g.stroke();
+    const lim = 12 / v.s;
+    if (t === 'fillet') {
+      const hl = (pt, col) => { const i = nearestLine(r.lines, pt, -1, lim); if (i < 0) return; const l = r.lines[i]; g.strokeStyle = col; g.lineWidth = 3 / v.s; g.beginPath(); g.moveTo(l.x1, l.y1); g.lineTo(l.x2, l.y2); g.stroke(); };
+      if (state.hover) hl(state.hover, 'rgba(255,181,71,.8)');
+      if (state.pick.length) hl(state.pick[0], '#ff4d6d');
+    }
+    const dot = (pt) => { g.fillStyle = '#ff4d6d'; g.beginPath(); g.arc(pt[0], pt[1], 3.5 / v.s, 0, Math.PI * 2); g.fill(); };
+    if (t === 'arc') {
+      state.pick.forEach(dot);
+      if (state.hover && state.pick.length === 2) {
+        const a = arc3(state.pick[0], state.pick[1], snapPt(state.hover));
+        if (a) { g.strokeStyle = '#ff4d6d'; g.lineWidth = 1.5 / v.s; g.beginPath(); g.arc(a.cx, a.cy, a.r, a.a0, a.a0 + a.sweep, a.sweep < 0); g.stroke(); }
+      } else if (state.hover && state.pick.length === 1) {
+        const h = snapPt(state.hover); g.strokeStyle = '#ff4d6d'; g.setLineDash([4 / v.s, 3 / v.s]); g.beginPath(); g.moveTo(state.pick[0][0], state.pick[0][1]); g.lineTo(h[0], h[1]); g.stroke(); g.setLineDash([]);
+      }
+      if (state.hover) dot(snapPt(state.hover));
+    }
+    if (t === 'circle' && state.draft && state.draft.kind === 'circle') {
+      const c = state.draft.a, rr = Math.hypot(state.draft.b[0] - c[0], state.draft.b[1] - c[1]);
+      g.strokeStyle = '#ff4d6d'; g.lineWidth = 1.5 / v.s; g.beginPath(); g.arc(c[0], c[1], rr, 0, Math.PI * 2); g.stroke(); dot(c);
+    } else if (t === 'circle' && state.hover) dot(snapPt(state.hover));
   }
   if (t === 'brush' && state.hover) {
     g.lineWidth = 1 / v.s; g.strokeStyle = '#ff4d6d';
@@ -596,14 +713,15 @@ for (const cv of [cvSrc, cvDst]) {
   cv.addEventListener('pointerdown', (e) => {
     if (!state.view) return;
     cv.setPointerCapture(e.pointerId);
-    const p = toImage(cv, e);
+    let p = toImage(cv, e);
     const editing = e.button === 0 && state.tool !== 'pan' && state.res;
+    if (editing && state.tool === 'circle') p = snapPt(p);
     drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, editing, a: p };
     if (editing && state.tool === 'brush') { begin(true); state.brushLast = null; brushTo(p); draw(); }
   });
   cv.addEventListener('pointermove', (e) => {
     const p = state.view ? toImage(cv, e) : null;
-    if (state.tool === 'brush') { state.hover = p; if (!drag) draw(); }
+    if (state.tool === 'brush' || vecTools.has(state.tool)) { state.hover = p; if (!drag) draw(); }
     if (!drag) return;
     if (drag.editing) {
       if (state.tool === 'brush') brushTo(p);
@@ -625,10 +743,14 @@ for (const cv of [cvSrc, cvDst]) {
     const t = state.tool;
     if (t === 'brush') { state.brushLast = null; afterEdit(true); return; }
     if (t === 'pin') { moved < 5 ? clickPin(p) : addPin(d.a, p); }
+    else if (t === 'arc') { if (moved < 5) clickArc(p); }
+    else if (t === 'fillet') { if (moved < 5) clickFillet(p); }
+    else if (t === 'circle') { if (moved >= 5) addCircle(d.a, snapPt(p)); }
     else if (moved >= 5) {
       if (t === 'erase') eraseBox(d.a, p);
       else if (t === 'line') drawLine(d.a, p);
       else if (t === 'crop') cropBox(d.a, p);
+      else if (t === 'area') setArea(d.a, p);
     }
     draw();
   });

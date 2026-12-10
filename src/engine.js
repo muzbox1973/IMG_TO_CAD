@@ -12,7 +12,29 @@ export const DEFAULTS = {
   fitArcs: true,
   tolerance: 1.0,        // 원본 px: 단순화 허용오차
   snapAngle: 3.0,        // deg: 수평/수직 스냅
+  joinGap: 8,            // 원본 px: 끊어진 선을 이어 줄 최대 틈
+  straighten: true,      // 찌그러진 선 바로잡기 (각도 스냅 확대 + 같은 높이/위치로 정렬)
 };
+
+// 거의 같은 높이(수평)·위치(수직)의 선들을 한 좌표로 정렬 — 계단처럼 어긋난 선을 곧게
+function alignHV(lines, tol) {
+  for (const o of ['h', 'v']) {
+    const L = lines.filter((l) => l.o === o).sort((a, b) => (o === 'h' ? a.y1 - b.y1 : a.x1 - b.x1));
+    let i = 0;
+    while (i < L.length) {
+      let j = i + 1;
+      const pos = (l) => (o === 'h' ? l.y1 : l.x1);
+      while (j < L.length && pos(L[j]) - pos(L[j - 1]) <= tol && pos(L[j]) - pos(L[i]) <= 1.5 * tol) j++;
+      if (j - i > 1) {
+        let sw = 0, sp = 0;
+        for (let q = i; q < j; q++) { const l = L[q]; const w = Math.hypot(l.x2 - l.x1, l.y2 - l.y1); sw += w; sp += pos(l) * w; }
+        const v = sp / (sw || 1);
+        for (let q = i; q < j; q++) { if (o === 'h') L[q].y1 = L[q].y2 = v; else L[q].x1 = L[q].x2 = v; }
+      }
+      i = j;
+    }
+  }
+}
 
 // ───────────────────────── 기본 유틸 ─────────────────────────
 function toGray(rgba, n) {
@@ -283,20 +305,149 @@ function removeText(ink, w, h, sw, removed, o, k) {
     const cw = c.maxx - c.minx + 1, ch = c.maxy - c.miny + 1;
     if (hs.area / (hw * hh) >= 0.85 && hw >= 0.5 * cw && hh >= 0.5 * ch) protect[cid] = 1;
   }
-  const cand = [];
+  // 네 변이 모두 잉크로 둘러싸인 덩어리 = 상자(핀 사각형·로고 테두리). 글자가 붙어 있어도 테두리는 도형
+  const band = Math.max(2, Math.ceil(1.6 * sw));
+  // 덩어리 안에서 사각 테두리(틀)를 찾는다: 가장 바깥의 '꽉 찬' 행·열. 글자가 틀 밖으로 삐져나와도 틀만 잡힌다
+  const frameOf = (c, id) => {
+    const cw = c.maxx - c.minx + 1, ch = c.maxy - c.miny + 1;
+    if (cw < 4 * band || ch < 4 * band) return null;
+    const rowN = new Int32Array(ch);
+    for (let y = c.miny; y <= c.maxy; y++) for (let x = c.minx; x <= c.maxx; x++) if (comps.labels[y * w + x] === id) rowN[y - c.miny]++;
+    const rmax = Math.max(...rowN);
+    let y0 = -1, y1 = -1;
+    for (let i = 0; i < ch; i++) if (rowN[i] >= 0.7 * rmax) { if (y0 < 0) y0 = i; y1 = i; }
+    y0 += c.miny; y1 += c.miny;
+    const fh = y1 - y0 + 1;
+    if (fh < 4 * band) return null;
+    const colN = new Int32Array(cw);
+    for (let y = y0; y <= y1; y++) for (let x = c.minx; x <= c.maxx; x++) if (comps.labels[y * w + x] === id) colN[x - c.minx]++;
+    let x0 = -1, x1 = -1;
+    for (let i = 0; i < cw; i++) if (colN[i] >= 0.7 * fh) { if (x0 < 0) x0 = i; x1 = i; }
+    if (x0 < 0) return null;
+    x0 += c.minx; x1 += c.minx;
+    const fw = x1 - x0 + 1;
+    if (fw < 4 * band) return null;
+    const f = { minx: x0, miny: y0, maxx: x1, maxy: y1 };
+    const n = 24;
+    const cover = (side) => {
+      let hit = 0;
+      for (let i = 0; i < n; i++) {
+        const t = 0.1 + 0.8 * (i / (n - 1));
+        let ok = false;
+        for (let d = 0; d < band && !ok; d++) {
+          let x, y;
+          if (side === 0) { x = Math.floor(f.minx + t * fw); y = f.miny + d; }
+          else if (side === 1) { x = Math.floor(f.minx + t * fw); y = f.maxy - d; }
+          else if (side === 2) { y = Math.floor(f.miny + t * fh); x = f.minx + d; }
+          else { y = Math.floor(f.miny + t * fh); x = f.maxx - d; }
+          if (comps.labels[y * w + x] === id) ok = true;
+        }
+        if (ok) hit++;
+      }
+      return hit / n;
+    };
+    // 틀 밖으로 나온 부분이 크면(다른 도형에 붙은 경우) 상자로 보지 않음
+    if (c.minx < x0 - 1.6 * ht0 || c.maxx > x1 + 1.6 * ht0 || c.miny < y0 - 1.6 * ht0 || c.maxy > y1 + 1.6 * ht0) return null;
+    // 모서리가 각져 있어야 상자 (둥근 글자 '0' 등 제외)
+    // 모서리에서 대각선 안쪽으로 조금만 들어가면 테두리에 닿아야 함 (살짝 둥근 모서리는 허용)
+    const reach = band + 0.12 * Math.min(fw, fh);
+    const corner = (cx, cy, sx, sy) => {
+      for (let d = 0; d <= reach; d++) if (comps.labels[(cy + sy * d) * w + (cx + sx * d)] === id) return true;
+      return false;
+    };
+    if (!(corner(f.minx, f.miny, 1, 1) && corner(f.maxx, f.miny, -1, 1) && corner(f.minx, f.maxy, 1, -1) && corner(f.maxx, f.maxy, -1, -1))) return null;
+    return cover(0) >= 0.8 && cover(1) >= 0.8 && cover(2) >= 0.8 && cover(3) >= 0.8 ? f : null;
+  };
+  const ht0 = 0.6 * Tmax;
+  const frames = new Map();
+  const cand = [], boxes = [];
   for (let id = 0; id < comps.stats.length; id++) {
     const c = comps.stats[id];
-    if (protect[id]) continue;
     const cw = c.maxx - c.minx + 1, ch = c.maxy - c.miny + 1;
+    // 상자 판정이 먼저: 글자가 안을 나눠도(구멍 보호 여부와 무관하게) 테두리는 지키고 글자만 뗀다
+    if (Math.max(cw, ch) <= 2.5 * Tmax) {
+      const f = frameOf(c, id);
+      if (f) { frames.set(id, f); boxes.push(id); continue; }
+    }
+    if (protect[id]) continue;
     if (Math.max(cw, ch) > Tmax) continue;
     cand.push(id);
+  }
+  // 상자 틀 안에 갇힌 작은 덩어리(로고 글자 등)는 구멍이 있어도 글자로 본다
+  for (let id = 0; id < comps.stats.length; id++) {
+    if (cand.includes(id)) continue;
+    const c = comps.stats[id];
+    if (Math.max(c.maxx - c.minx, c.maxy - c.miny) > Tmax) continue;
+    for (const [fid, f] of frames) {
+      if (fid === id) continue;
+      if (c.minx > f.minx && c.maxx < f.maxx && c.miny > f.miny && c.maxy < f.maxy) {
+        cand.push(id);
+        if (frames.has(id)) { frames.delete(id); boxes.splice(boxes.indexOf(id), 1); }
+        break;
+      }
+    }
   }
   const heights = cand.map((id) => comps.stats[id].maxy - comps.stats[id].miny + 1).filter((v) => v >= 0.35 * Tmax);
   const ht = median(heights) || 0.6 * Tmax;
 
-  const pixelsOf = new Map(cand.map((id) => [id, []]));
+  const pixelsOf = new Map(cand.concat(boxes).map((id) => [id, []]));
   for (let i = 0; i < w * h; i++) { const id = comps.labels[i]; if (id >= 0 && pixelsOf.has(id)) pixelsOf.get(id).push(i); }
+  // 상자 안 글자: 테두리 띠를 뺀 안쪽 조각 중 글자 크기인 것만 제거 (안쪽의 긴 선은 유지)
+  const keep = new Uint8Array(w * h); // 상자 테두리 — 아래 2) 단계에서도 지우지 않음
+  for (const id of boxes) {
+    const c = frames.get(id);
+    // 테두리 두께를 변마다 실측 (굵은 테두리의 안쪽 줄이 글자로 지워지지 않게)
+    const bw = c.maxx - c.minx + 1, bh = c.maxy - c.miny + 1;
+    const thick = (side) => {
+      const v = [];
+      for (let i = 1; i < 12; i++) {
+        const t = 0.15 + 0.7 * (i / 12);
+        let n = 0;
+        for (let d = 0; d < 0.3 * Math.min(bw, bh); d++) {
+          let x, y;
+          if (side === 0) { x = Math.floor(c.minx + t * bw); y = c.miny + d; }
+          else if (side === 1) { x = Math.floor(c.minx + t * bw); y = c.maxy - d; }
+          else if (side === 2) { y = Math.floor(c.miny + t * bh); x = c.minx + d; }
+          else { y = Math.floor(c.miny + t * bh); x = c.maxx - d; }
+          const on = comps.labels[y * w + x] === id;
+          if (on) n = d + 1; else if (n) break;
+        }
+        v.push(n);
+      }
+      return median(v) + 1;
+    };
+    const bt = Math.max(band, thick(0)), bb = Math.max(band, thick(1)), bl = Math.max(band, thick(2)), br = Math.max(band, thick(3));
+    const inner = new Set(), outer = new Set();
+    for (const p of pixelsOf.get(id)) {
+      const x = p % w, y = (p - x) / w;
+      if (x < c.minx || x > c.maxx || y < c.miny || y > c.maxy) outer.add(p);
+      else if (x - c.minx >= bl && c.maxx - x >= br && y - c.miny >= bt && c.maxy - y >= bb) inner.add(p);
+      else keep[p] = 1;
+    }
+    const iw = bw - bl - br;
+    const seen = new Set();
+    for (const s0 of [...inner, ...outer]) {
+      if (seen.has(s0)) continue;
+      const piece = [s0]; seen.add(s0);
+      for (let qi = 0; qi < piece.length; qi++) {
+        const p = piece[qi], x = p % w, y = (p - x) / w;
+        for (const [dx, dy] of N8) {
+          const q = (y + dy) * w + (x + dx);
+          const set = inner.has(s0) ? inner : outer;
+          if (set.has(q) && !seen.has(q)) { seen.add(q); piece.push(q); }
+        }
+      }
+      let minx = w, maxx = -1, miny = h, maxy = -1;
+      for (const p of piece) { const x = p % w, y = (p - x) / w; minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
+      const pw = maxx - minx + 1, ph = maxy - miny + 1;
+      const lineLike = (pw >= 0.85 * iw && ph <= 2 * band) || (ph >= 0.85 * (bh - bt - bb) && pw <= 2 * band);
+      if (lineLike || ph > 1.6 * ht || pw > 3.5 * ht) continue;
+      for (const p of piece) { ink[p] = 0; removed[p] = 1; }
+    }
+  }
 
+  // 상자(핀 사각형) 테두리는 원문자 고리가 아니다
+  const boxSet = new Set(boxes);
   const balloons = [];
   for (const id of cand) {
     const c = comps.stats[id];
@@ -315,7 +466,7 @@ function removeText(ink, w, h, sw, removed, o, k) {
             const px = Math.floor(cx + (r + dr) * Math.cos(a)), py = Math.floor(cy + (r + dr) * Math.sin(a));
             if (px < 0 || py < 0 || px >= w || py >= h) continue;
             const q = py * w + px;
-            if (ink[q] && comps.labels[q] !== id) { on++; oct[(i * 8 / N) | 0]++; break; }
+            if (ink[q] && comps.labels[q] !== id && !boxSet.has(comps.labels[q])) { on++; oct[(i * 8 / N) | 0]++; break; }
           }
         }
         const full = [...oct].filter((c) => c >= 0.5 * (N / 8)).length;
@@ -330,7 +481,6 @@ function removeText(ink, w, h, sw, removed, o, k) {
     }
   }
   if (heights.length < 2) return balloons;
-
   // 2) 선과 겹친 글자: 긴 수평/수직 선 픽셀을 빼고 남은 조각을 글자 크기로 판정
   const L = Math.max(1.12 * ht, 6 * sw);
   const R = runs(ink, w, h);
@@ -348,7 +498,7 @@ function removeText(ink, w, h, sw, removed, o, k) {
   }
   const isLong = (p) => R.hr[p] >= L || R.vr[p] >= L;
   const resid = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) if (ink[i] && !isLong(i) && !protect2[comps2.labels[i]]) resid[i] = 1;
+  for (let i = 0; i < w * h; i++) if (ink[i] && !keep[i] && !isLong(i) && !protect2[comps2.labels[i]]) resid[i] = 1;
   const grow = morph(resid, w, h, Math.max(1, Math.ceil(sw)), true);
   const cl = label(grow, w, h, 1, 8);
   const members = cl.stats.map(() => []);
@@ -930,6 +1080,7 @@ export function convert(img, k, opts = {}) {
   let balloons = [];
   if (o.removeAnnotations) balloons = removeAnnotations(ink, w, h, sw0, removed);
   if (o.removeText) balloons.push(...removeText(ink, w, h, sw0, removed, o, k));
+  const afterText = o.debug ? ink.slice() : null;
 
   // 작은 잡티 제거
   const comps = label(ink, w, h, 1, 8);
@@ -952,7 +1103,7 @@ export function convert(img, k, opts = {}) {
   }
 
   const sk = thin(ink, w, h);
-  const debug = o.debug ? { ink: ink.slice(), sk } : null;
+  const debug = o.debug ? { ink: ink.slice(), sk, afterText } : null;
   // 짧은 잔가지(한쪽 끝이 자유단, 다른 쪽이 분기점) 제거
   const spur = Math.max(3 * sw, 3 * k);
   const paths = tracePaths(sk, w, h).filter((p) => {
@@ -967,10 +1118,12 @@ export function convert(img, k, opts = {}) {
   }
   const minLen = Math.max(1.5 * k, 0.8 * sw);
   lines = lines.filter((l) => Math.hypot(l.x2 - l.x1, l.y2 - l.y1) >= minLen);
-  snapHV(lines, o.snapAngle);
-  lines = mergeCollinear(lines, Math.max(sw * 0.6, 1.2 * k), sw + 1);
+  snapHV(lines, o.straighten ? Math.max(o.snapAngle, 6) : o.snapAngle);
+  if (o.straighten) alignHV(lines, Math.max(sw * 0.9, 1.2 * k));
+  const join = Math.max(sw + 1, (o.joinGap || 0) * k);
+  lines = mergeCollinear(lines, Math.max(sw * 0.6, 1.2 * k), join);
   lines = dropOnRects(lines, rects, sw * 0.75 + 1);
-  connectEndpoints(lines, arcs, sw * 1.5 + 2 * k, sw * 0.6 + k);
+  connectEndpoints(lines, arcs, Math.max(sw * 1.5 + 2 * k, join), sw * 0.6 + k);
   // 분기점 주변에 남는 짧은 사선 조각 제거
   const minDiag = 3 * sw + 2 * k;
   lines = lines.filter((l) => {

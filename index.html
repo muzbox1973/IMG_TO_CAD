@@ -34,10 +34,15 @@
         <span>단순화 허용오차 <em id="tolVal">1.0 px</em></span>
         <input id="tolerance" type="range" min="0.3" max="3" step="0.1" value="1" />
       </label>
+      <label class="row">
+        <span>끊긴 선 잇기 <em id="joinVal">8 px</em></span>
+        <input id="joinGap" type="range" min="0" max="30" step="1" value="8" />
+      </label>
       <label class="check"><input id="removeAnnotations" type="checkbox" checked /> 지시선 · 원문자 제거</label>
       <label class="check"><input id="removeText" type="checkbox" checked /> 글자 제거 (핀 번호 · 로고 문자)</label>
       <label class="check"><input id="detectRects" type="checkbox" checked /> 사각형(핀 구멍) 인식</label>
       <label class="check"><input id="fitArcs" type="checkbox" checked /> 곡선을 호(ARC)로 변환</label>
+      <label class="check"><input id="straighten" type="checkbox" checked /> 찌그러진 선 바로잡기 (수평·수직 정렬)</label>
     </section>
 
     <section>
@@ -49,6 +54,11 @@
       </label>
       <label class="check"><input id="snapEdit" type="checkbox" checked /> 핀 구멍: 벽 중심에 자동 맞춤</label>
       <label class="check"><input id="snapLine" type="checkbox" checked /> 선 그리기: 수평/수직 자동 맞춤</label>
+      <label class="row">
+        <span>라운드 반지름 <em id="filletUnit">px</em></span>
+        <input id="filletR" type="number" min="0.01" step="any" value="10" />
+      </label>
+      <label class="check"><input id="snapPt" type="checkbox" checked /> 원·호: 선 끝점에 자동 맞춤</label>
       <div class="btnrow">
         <button id="undoEdit" class="btn sm" disabled title="Ctrl+Z">↶ 되돌리기</button>
         <button id="redoEdit" class="btn sm" disabled title="Ctrl+Y">↷ 다시</button>
@@ -106,7 +116,12 @@
         <button class="tool" data-tool="brush" title="지우개 (B): 문질러서 지움">◯ 지우개</button>
         <button class="tool" data-tool="line" title="선 그리기 (L): 끊긴 선을 이어줌">╱ 선 그리기</button>
         <button class="tool" data-tool="pin" title="핀 구멍 (P): 드래그로 사각형 추가, 클릭으로 사각형 삭제">□ 핀 구멍</button>
+        <button class="tool" data-tool="area" title="핀 영역 (G): 빈 영역을 드래그 → 핀 배열을 그 높이에 배치">▦ 핀 영역</button>
         <button class="tool" data-tool="crop" title="자르기 (C): 남길 영역을 드래그">✂ 자르기</button>
+        <span class="sep"></span>
+        <button class="tool" data-tool="circle" title="원 (O): 중심에서 드래그 → 결과 도면에 원 추가">○ 원</button>
+        <button class="tool" data-tool="arc" title="호 (A): 시작점·경유점·끝점 3번 클릭 → 결과 도면에 호 추가">◠ 호</button>
+        <button class="tool" data-tool="fillet" title="모서리 라운드 (F): 선 두 개를 차례로 클릭 → 반지름으로 둥글게">⌒ 라운드</button>
         <span class="sep"></span>
         <button class="tool act" id="rotL" title="왼쪽으로 90° 회전">⟲</button>
         <button class="tool act" id="rotR" title="오른쪽으로 90° 회전 (R)">⟳</button>
