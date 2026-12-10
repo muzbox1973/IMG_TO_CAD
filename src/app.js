@@ -1,6 +1,6 @@
 import { toDXF } from './dxf.js';
 import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds, nearestLine, fillet, arc3 } from './manual.js';
-import { pick, arcEnds, rectEdges } from './cad.js';
+import { pick, arcEnds, rectEdges, rectTarget } from './cad.js';
 
 const $ = (id) => document.getElementById(id);
 const cvSrc = $('cvSrc'), cvDst = $('cvDst');
@@ -310,7 +310,7 @@ const HINTS = {
   arc: '호 · 시작점 → 경유점 → 끝점을 차례로 클릭합니다 · Esc: 취소',
   cline: 'CAD 선 · 드래그로 결과 도면에 선을 그립니다 (끝점·수평/수직 자동 맞춤) · Esc: 이동 도구',
   trim: '트림 · 잘라낼 부분을 클릭하면 다른 선과 만나는 점 사이(또는 끝까지)가 잘립니다 · Esc: 이동 도구',
-  join: '잇기 · 끊어진 두 부분을 차례로 클릭하면 한 줄로 합치거나 모서리로 만나게 이어 줍니다 · Esc: 취소',
+  join: '잇기 · 두 부분을 차례로 클릭 — 선↔선: 한 줄로 합치거나 모서리로 만남, 선↔사각형: 클릭한 변까지 늘이거나 모서리(꼭짓점 근처 클릭)에 연결 · Esc: 취소',
   delete: '삭제 · 지울 선·호·원·사각형을 클릭합니다 · Esc: 이동 도구',
   fillet: '모서리 라운드 · 둥글게 할 선 두 개를 차례로 클릭합니다 (남길 쪽을 클릭). 반지름은 왼쪽 [라운드 반지름] · Esc: 취소',
 };
@@ -510,13 +510,14 @@ function clickDelete(p) {
   if (!pick(final(), p, pickTol())) { toast('지울 개체를 클릭하세요'); return; }
   commitOp({ type: 'delete', p, tol: pickTol() }, '', '지울 수 없습니다');
 }
+const JOINABLE = ['lines', 'arcs', 'rects'];
 function clickJoin(p) {
-  const sel = pick(final(), p, pickTol(), ['lines', 'arcs']);
-  if (!sel) { toast('이을 선(또는 호)을 클릭하세요'); return; }
+  const sel = pick(final(), p, pickTol(), JOINABLE);
+  if (!sel) { toast('이을 선·호 또는 사각형의 변/모서리를 클릭하세요'); return; }
   if (!state.pick.length) { state.pick = [p]; draw(); return; }
   const first = state.pick[0];
   state.pick = [];
-  const s1 = pick(final(), first, pickTol(), ['lines', 'arcs']);
+  const s1 = pick(final(), first, pickTol(), JOINABLE);
   if (s1 && s1.kind === sel.kind && s1.i === sel.i) { toast('다른 선을 두 번째로 클릭하세요'); draw(); return; }
   const jtol = Math.max(3, 1.5 * (state.res?.info?.stroke || 2));
   commitOp({ type: 'join', p1: first, p2: p, tol: pickTol(), jtol }, '두 부분을 이었습니다', '이을 수 없습니다');
@@ -688,8 +689,18 @@ function drawOverlay(g, r, v) {
     };
     if ((t === 'trim' || t === 'delete') && state.hover) hlEnt(pick(r, state.hover, lim), t === 'trim' ? 'rgba(255,77,109,.9)' : 'rgba(255,77,109,.6)', 3);
     if (t === 'join') {
-      if (state.hover) hlEnt(pick(r, state.hover, lim, ['lines', 'arcs']), 'rgba(255,181,71,.8)', 3);
-      if (state.pick.length) hlEnt(pick(r, state.pick[0], lim, ['lines', 'arcs']), '#ff4d6d', 3);
+      // 사각형은 클릭될 변(선) 또는 모서리(점)만 강조
+      const hlJoin = (pt, col) => {
+        const sel = pick(r, pt, lim, ['lines', 'arcs', 'rects']);
+        if (!sel) return;
+        if (sel.kind !== 'rects') { hlEnt(sel, col, 3); return; }
+        const tg = rectTarget(r.rects[sel.i], pt, lim);
+        g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 3 / v.s;
+        if (tg.corner) { g.beginPath(); g.arc(tg.corner[0], tg.corner[1], 5 / v.s, 0, Math.PI * 2); g.fill(); }
+        else { g.beginPath(); g.moveTo(tg.edge.x1, tg.edge.y1); g.lineTo(tg.edge.x2, tg.edge.y2); g.stroke(); }
+      };
+      if (state.hover) hlJoin(state.hover, 'rgba(255,181,71,.85)');
+      if (state.pick.length) hlJoin(state.pick[0], '#ff4d6d');
     }
     if (t === 'cline' && state.draft && state.draft.kind === 'cline') {
       const b = snapPt(lineEnd(state.draft.a, state.draft.b));

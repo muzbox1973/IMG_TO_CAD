@@ -168,9 +168,74 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 //  - 같은 직선 위(평행·거의 일치)의 두 선 → 선 1개로 합침
 //  - 방향이 다른 두 선 → 가까운 끝점을 교점까지 늘이거나 잘라 모서리로 만남
 //  - 그 밖(평행하지만 어긋남, 호 포함) → 가까운 끝점끼리 선으로 연결
-export function join(g, s1, s2, tol = 3) {
+// 통사각형에서 클릭한 곳: 모서리(꼭짓점) 가까이면 corner, 아니면 가장 가까운 변
+export function rectTarget(q, p, tol) {
+  const corners = [[q.x0, q.y0], [q.x1, q.y0], [q.x1, q.y1], [q.x0, q.y1]];
+  const ct = Math.max(tol, 0.2 * Math.min(q.x1 - q.x0, q.y1 - q.y0));
+  let ci = -1, cd = Infinity;
+  corners.forEach((c, i) => { const d = dist(c, p); if (d < cd) { cd = d; ci = i; } });
+  if (cd <= ct) return { corner: corners[ci] };
+  const edges = rectEdges(q);
+  let ei = 0, ed = Infinity;
+  edges.forEach((e, i) => { const d = segDist(e, p); if (d < ed) { ed = d; ei = i; } });
+  return { edge: edges[ei], corners: [corners[ei], corners[(ei + 1) % 4]] };
+}
+
+// 선(또는 호) ↔ 통사각형 변·모서리 잇기
+function joinToRect(g2, sOther, eOther, q, pRect, tol) {
+  const tg = rectTarget(q, pRect, tol);
+  const ends = endsOf(sOther.kind, eOther);
+  const addLine = (a, b) => { if (dist(a, b) > 1e-6) g2.lines.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], layer: 'OUTLINE', manual: true }); };
+  // 선 끝점 하나를 pt 로 옮김 (선 방향 위에 있으면 늘이기, 아니면 연결선 추가)
+  const reach = (pt) => {
+    const k = dist(ends[0], pt) <= dist(ends[1], pt) ? 0 : 1;
+    const e = ends[k];
+    if (sOther.kind === 'lines') {
+      const l = eOther, L = Math.hypot(l.x2 - l.x1, l.y2 - l.y1) || 1e-9;
+      const perp = Math.abs((pt[0] - l.x1) * (l.y2 - l.y1) - (pt[1] - l.y1) * (l.x2 - l.x1)) / L;
+      if (perp <= tol) {
+        g2.lines[sOther.i] = k === 0 ? { ...l, x1: pt[0], y1: pt[1] } : { ...l, x2: pt[0], y2: pt[1] };
+        return true;
+      }
+    }
+    addLine(e, pt);
+    return true;
+  };
+  if (tg.corner) return reach(tg.corner);
+  const E = tg.edge;
+  if (sOther.kind === 'lines') {
+    const l = eOther;
+    const d1 = [l.x2 - l.x1, l.y2 - l.y1], d2 = [E.x2 - E.x1, E.y2 - E.y1];
+    const den = d1[0] * d2[1] - d1[1] * d2[0];
+    const n1 = Math.hypot(...d1), n2 = Math.hypot(...d2);
+    if (Math.abs(den) > Math.sin((3 * Math.PI) / 180) * n1 * n2) {
+      // 선을 연장한 교점이 변 위에 있으면 그 점까지, 아니면 가까운 모서리까지
+      const t = ((E.x1 - l.x1) * d2[1] - (E.y1 - l.y1) * d2[0]) / den;
+      const P = [l.x1 + t * d1[0], l.y1 + t * d1[1]];
+      if (segDist(E, P) <= tol) return reach(P);
+      return reach(tg.corners[dist(tg.corners[0], P) <= dist(tg.corners[1], P) ? 0 : 1]);
+    }
+  }
+  // 변과 평행(또는 호): 가까운 끝점에서 변으로 수직 연결, 변 밖이면 가까운 모서리
+  const e = dist(ends[0], tg.corners[0]) + dist(ends[0], tg.corners[1]) <= dist(ends[1], tg.corners[0]) + dist(ends[1], tg.corners[1]) ? ends[0] : ends[1];
+  const dx = E.x2 - E.x1, dy = E.y2 - E.y1, L2 = dx * dx + dy * dy || 1e-12;
+  const t = ((e[0] - E.x1) * dx + (e[1] - E.y1) * dy) / L2;
+  if (t >= 0 && t <= 1) { addLine(e, [E.x1 + t * dx, E.y1 + t * dy]); return true; }
+  return reach(t < 0 ? [E.x1, E.y1] : [E.x2, E.y2]);
+}
+
+export function join(g, s1, s2, tol = 3, p1, p2) {
   const g2 = { lines: g.lines.slice(), arcs: g.arcs.slice(), circles: g.circles.slice(), rects: g.rects.slice() };
   const e1 = g[s1.kind][s1.i], e2 = g[s2.kind][s2.i];
+  if (s1.kind === 'rects' && s2.kind === 'rects') {
+    // 사각형 ↔ 사각형: 클릭한 모서리/변 중점끼리 연결
+    const at = (q, p) => { const t = rectTarget(q, p, tol); return t.corner || [(t.edge.x1 + t.edge.x2) / 2, (t.edge.y1 + t.edge.y2) / 2]; };
+    const a = at(e1, p1), b = at(e2, p2);
+    g2.lines.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], layer: 'OUTLINE', manual: true });
+    return g2;
+  }
+  if (s1.kind === 'rects') return joinToRect(g2, s2, e2, e1, p1, tol) ? g2 : null;
+  if (s2.kind === 'rects') return joinToRect(g2, s1, e1, e2, p2, tol) ? g2 : null;
   if (s1.kind === 'lines' && s2.kind === 'lines') {
     const d1 = [e1.x2 - e1.x1, e1.y2 - e1.y1], d2 = [e2.x2 - e2.x1, e2.y2 - e2.y1];
     const L1 = Math.hypot(...d1), L2 = Math.hypot(...d2);

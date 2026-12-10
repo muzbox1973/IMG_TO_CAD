@@ -137,7 +137,7 @@ export function applyEdits(res, edits) {
       const sel = pick(g, op.p, tol);
       if (sel) out = op.type === 'trim' ? trim(g, sel, op.p) : remove(g, sel);
     } else if (op.type === 'join') {
-      const only = ['lines', 'arcs'];
+      const only = ['lines', 'arcs', 'rects'];
       const s1 = pick(g, op.p1, tol, only);
       if (s1) {
         const g1 = { ...g, [s1.kind]: g[s1.kind].map((e, k) => (k === s1.i ? { ...e, __skip: 1 } : e)) };
@@ -147,7 +147,7 @@ export function applyEdits(res, edits) {
           const d = pick({ lines: [], arcs: [], circles: [], rects: [], [kind]: [e] }, op.p2, tol);
           if (d && d.d < bd) { bd = d.d; s2 = { kind, i: k, d: d.d }; }
         });
-        if (s2) out = join(g, s1, s2, op.jtol || 3);
+        if (s2) out = join(g, s1, s2, op.jtol || 3, op.p1, op.p2);
       }
     }
     if (out) g = out;
