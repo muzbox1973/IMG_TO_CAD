@@ -59,7 +59,7 @@ function loadCanvas(c, name) {
   run();
 }
 function loadBlob(blob, name) {
-  state.pdf = null; state.vec = null; state.mode = 'raster'; state.pdfSrc = null;
+  state.pdf = null; state.vec = null; state.mode = 'raster'; state.pdfSrc = state.pdfSrc0 = null; state.cleanMask = null;
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
@@ -104,13 +104,21 @@ async function showPdfPage(n) {
   // 처음 열 때만 자동 선택: 벡터가 충분하면 벡터, 아니면(스캔본) 이미지 인식
   if (P.auto) { state.mode = nVec >= 3 ? 'vector' : 'raster'; P.auto = false; }
   if (!state.vec) state.mode = 'raster';
-  state.pdfSrc = { page, s0: viewport.scale, ox: 0, oy: 0 }; // 확대 시 고해상도로 다시 그리는 데 사용
+  state.pdfSrc = state.pdfSrc0 = { page, s0: viewport.scale, ox: 0, oy: 0 }; // 확대 시·인식 시 고해상도로 다시 그리는 데 사용
+  state.cleanMask = null;
   loadCanvas(canvas, `${P.name}${P.n > 1 ? '_p' + P.page : ''}`);
   toast(state.mode === 'vector' ? `PDF 벡터 ${nVec}개 도형을 읽었습니다` : (nVec ? 'PDF 를 이미지로 인식합니다' : '벡터가 없는 PDF(스캔본) — 이미지로 인식합니다'));
 }
 function updateModeUI() {
   const P = state.pdf, vec = state.mode === 'vector';
-  $('pdfBox').hidden = !P;
+  const symPdf = !P && !!state.pdfSrc0; // PDF 에서 만든 심벌 탭: 쪽 이동 없이 방식만 고름
+  $('pdfBox').hidden = !P && !symPdf;
+  $('pdfBox').querySelector('.pdfnav').hidden = !P;
+  if (symPdf) {
+    $('pdfModeVec').disabled = !state.vec;
+    $('pdfModeVec').checked = vec; $('pdfModeRas').checked = !vec;
+    $('pdfInfo').textContent = vec ? '심벌 영역의 PDF 선·곡선을 그대로 사용 중 — 글자가 선으로 그려진 PDF 면 [이미지로 인식] 이 글자를 지우고 곡선을 호로 맞춥니다' : 'PDF 원본에서 이 영역을 고해상도로 다시 그려 인식 중';
+  }
   if (P) {
     $('pdfPage').textContent = `${P.page} / ${P.n}`;
     $('pdfPrev').disabled = P.page <= 1; $('pdfNext').disabled = P.page >= P.n;
@@ -133,6 +141,7 @@ for (const id of ['pdfModeVec', 'pdfModeRas']) $(id).addEventListener('change', 
   if (['brush', 'line', 'crop'].includes(state.tool) && state.mode === 'vector') setTool('pan');
   state.edits = newEdits(); state.undo = []; state.redo = []; state.gridGuessed = false;
   state.work = cloneCanvas(state.original);
+  state.pdfSrc = state.pdfSrc0 || state.pdfSrc; state.hires = null;
   updateEditButtons(); updateModeUI(); run();
 });
 
@@ -218,6 +227,21 @@ function rasterize(src) {
   return { data: g.getImageData(0, 0, w, h), k: w / src.width };
 }
 
+// 인식용 이미지: PDF 와 일치하는 상태면 PDF 원본에서 인식 배율로 직접 그려 선명하게 (작은 심벌 영역도 흐리지 않게)
+async function rasterizeBest() {
+  const W = state.work, src = state.pdfSrc;
+  const kk = Math.max(1, Math.min(4, 1800 / Math.max(W.width, W.height)));
+  if (src && kk > 1.05) {
+    try {
+      const c = await renderRegion(src, 0, 0, W.width, W.height, kk, false);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      if (state.cleanMask) g.drawImage(state.cleanMask, 0, 0, c.width, c.height);
+      return { data: g.getImageData(0, 0, c.width, c.height), k: c.width / W.width };
+    } catch (err) { console.warn('PDF 고해상도 인식 실패 → 이미지 사용', err); }
+  }
+  return rasterize(W);
+}
+
 async function run() {
   if (!state.work) return;
   const id = ++state.job;
@@ -241,7 +265,8 @@ async function run() {
     updateStats(); draw();
     return;
   }
-  const { data, k } = rasterize(state.work);
+  let { data, k } = await rasterizeBest();
+  if (id !== state.job) return;
   const payload = { img: { width: data.width, height: data.height, data: data.data }, k, opts: opts(), id };
   let res;
   try {
@@ -397,6 +422,7 @@ $('resetEdits').addEventListener('click', () => {
   if (!state.original) return;
   begin(true);
   state.work = cloneCanvas(state.original);
+  state.pdfSrc = state.pdfSrc0 || null; // 처음 상태면 PDF 와 다시 일치
   state.edits = newEdits();
   state.view = null;
   afterEdit(true);
@@ -1043,7 +1069,7 @@ updateEditButtons();
 
 // ───────── 결과 도면 탭 (전체 도면 · 하우징 심벌) ─────────
 // 탭마다 원본·결과·편집 이력·보기를 따로 가짐. 바꿀 때 state 의 해당 값들을 통째로 교체
-const DOC_KEYS = ['pdfSrc', 'pdf', 'vec', 'mode', 'original', 'work', 'name', 'res', 'removedCanvas', 'view', 'dark', 'edits', 'undo', 'redo', 'gridGuessed', 'gridPx', 'dirty'];
+const DOC_KEYS = ['pdfSrc', 'pdfSrc0', 'cleanMask', 'pdf', 'vec', 'mode', 'original', 'work', 'name', 'res', 'removedCanvas', 'view', 'dark', 'edits', 'undo', 'redo', 'gridGuessed', 'gridPx', 'dirty'];
 let docs = [], activeDoc = null, symSeq = 0;
 function resetDocs() {
   docs = [{ id: 0, title: '전체 도면', data: null }];
@@ -1103,6 +1129,45 @@ function clipLine(l, x0, y0, x1, y1) {
   if ((t1 - t0) * Math.hypot(dx, dy) < 1) return null;
   return { ...l, x1: l.x1 + t0 * dx, y1: l.y1 + t0 * dy, x2: l.x1 + t1 * dx, y2: l.y1 + t1 * dy };
 }
+// 호를 사각 영역 안쪽 부분들로 자름 (경계를 넘는 큰 호·원도 안쪽 조각은 남김)
+function clipArc(q, x0, y0, x1, y1) {
+  const tol = 0.5, inside = (t) => { const a = q.a0 + q.sweep * t, x = q.cx + q.r * Math.cos(a), y = q.cy + q.r * Math.sin(a); return x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol; };
+  const n = Math.max(24, Math.min(720, Math.ceil(Math.abs(q.sweep) * q.r / 2)));
+  const ins = []; for (let i = 0; i <= n; i++) ins.push(inside(i / n));
+  if (ins.every(Boolean)) return [q];
+  const edge = (lo, hi, loIn) => { for (let j = 0; j < 30; j++) { const m = (lo + hi) / 2; if (inside(m) === loIn) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const out = [];
+  let i = 0;
+  while (i <= n) {
+    if (!ins[i]) { i++; continue; }
+    let j = i; while (j < n && ins[j + 1]) j++;
+    const t0 = i === 0 ? 0 : edge((i - 1) / n, i / n, false), t1 = j === n ? 1 : edge(j / n, (j + 1) / n, true);
+    if ((t1 - t0) * Math.abs(q.sweep) * q.r >= 1) out.push({ ...q, a0: q.a0 + q.sweep * t0, sweep: q.sweep * (t1 - t0) });
+    i = j + 1;
+  }
+  return out;
+}
+function clipShapes(f, x0, y0, x1, y1) {
+  const inB = (x, y) => x >= x0 - 0.5 && x <= x1 + 0.5 && y >= y0 - 0.5 && y <= y1 + 0.5;
+  const lines = f.lines.map((l) => clipLine(l, x0, y0, x1, y1)).filter(Boolean);
+  const arcs = f.arcs.flatMap((q) => clipArc(q, x0, y0, x1, y1));
+  const circles = [];
+  for (const c of f.circles) {
+    if (inB(c.cx - c.r, c.cy - c.r) && inB(c.cx + c.r, c.cy + c.r)) circles.push(c);
+    else arcs.push(...clipArc({ ...c, a0: 0, sweep: 2 * Math.PI }, x0, y0, x1, y1));
+  }
+  const rects = [];
+  for (const q of f.rects) {
+    if (inB(q.x0, q.y0) && inB(q.x1, q.y1)) { rects.push(q); continue; }
+    const L = (ax, ay, bx, by) => clipLine({ x1: ax, y1: ay, x2: bx, y2: by, layer: q.layer || 'OUTLINE' }, x0, y0, x1, y1);
+    lines.push(...[L(q.x0, q.y0, q.x1, q.y0), L(q.x1, q.y0, q.x1, q.y1), L(q.x1, q.y1, q.x0, q.y1), L(q.x0, q.y1, q.x0, q.y0)].filter(Boolean));
+  }
+  const T = (o, ks) => { const c = { ...o }; for (const [kx, ky] of ks) { c[kx] -= x0; c[ky] -= y0; } return c; };
+  return {
+    lines: lines.map((l) => T(l, [['x1', 'y1'], ['x2', 'y2']])), arcs: arcs.map((q) => T(q, [['cx', 'cy']])),
+    circles: circles.map((q) => T(q, [['cx', 'cy']])), rects: rects.map((q) => T(q, [['x0', 'y0'], ['x1', 'y1']])),
+  };
+}
 function createSymbol(a, b) {
   if (activeDoc !== docs[0]) return;
   const r = normBox(a, b);
@@ -1117,6 +1182,7 @@ function createSymbol(a, b) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   g.drawImage(state.work, -x0, -y0);
   // 전체 도면에서 지운 부분(지시선·원문자·글자)은 하얗게 — 영역이 지시선을 중간에서 잘라도 남지 않게
+  let cleanMask = null;
   if (state.mode !== 'vector' && state.removedCanvas && state.res && $('removeAnnotations').checked) {
     const m = document.createElement('canvas');
     m.width = state.work.width; m.height = state.work.height;
@@ -1124,29 +1190,26 @@ function createSymbol(a, b) {
     for (const [dx, dy] of [[0, 0], [-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) mg.drawImage(state.removedCanvas, dx, dy, m.width, m.height); // 가장자리 잔상까지 덮게 살짝 넓힘
     mg.globalCompositeOperation = 'source-in'; mg.fillStyle = '#fff'; mg.fillRect(0, 0, m.width, m.height);
     g.drawImage(m, -x0, -y0);
+    cleanMask = document.createElement('canvas');
+    cleanMask.width = W; cleanMask.height = H;
+    cleanMask.getContext('2d').drawImage(m, -x0, -y0);
   }
+  // 벡터: 전체 도면과 같은 도형을 영역 경계에서 잘라 가져옴 (선·호·원·사각형 모두). PDF 면 이미지 인식으로도 바꿀 수 있게 항상 준비
   let vec = null;
-  if (state.mode === 'vector' && state.res) {
-    // 벡터: 영역 안(여유 포함)에 들어간 도형만 옮겨옴 (전체 도면에서 편집한 결과 기준)
-    const f = final(), inB = (x, y) => x >= x0 - 0.5 && x <= x1 + 0.5 && y >= y0 - 0.5 && y <= y1 + 0.5;
-    const T = (o, ks) => { const c = { ...o }; for (const [kx, ky] of ks) { c[kx] -= x0; c[ky] -= y0; } return c; };
-    const arcIn = (q) => { const e = arcEnds(q); return inB(...e[0]) && inB(...e[1]) && inB(q.cx, q.cy) || (inB(q.cx - q.r, q.cy - q.r) && inB(q.cx + q.r, q.cy + q.r)); };
-    vec = {
-      lines: f.lines.map((l) => clipLine(l, x0, y0, x1, y1)).filter(Boolean).map((l) => T(l, [['x1', 'y1'], ['x2', 'y2']])),
-      arcs: f.arcs.filter(arcIn).map((q) => T(q, [['cx', 'cy']])),
-      circles: f.circles.filter((q) => inB(q.cx - q.r, q.cy - q.r) && inB(q.cx + q.r, q.cy + q.r)).map((q) => T(q, [['cx', 'cy']])),
-      rects: f.rects.filter((q) => inB(q.x0, q.y0) && inB(q.x1, q.y1)).map((q) => T(q, [['x0', 'y0'], ['x1', 'y1']])),
-      width: W, height: H,
-    };
-    if (!(vec.lines.length + vec.arcs.length + vec.circles.length + vec.rects.length)) { toast('영역 안에 완전히 들어간 도형이 없습니다'); return; }
+  const vsrc = state.mode === 'vector' && state.res ? final() : state.vec;
+  if (vsrc) {
+    vec = { ...clipShapes(vsrc, x0, y0, x1, y1), width: W, height: H };
+    if (!(vec.lines.length + vec.arcs.length + vec.circles.length + vec.rects.length)) vec = null;
   }
+  if (state.mode === 'vector' && !vec) { toast('영역 안에 도형이 없습니다'); return; }
+  const src = state.pdfSrc ? { ...state.pdfSrc, ox: state.pdfSrc.ox + x0, oy: state.pdfSrc.oy + y0 } : null;
   saveDoc(activeDoc);
   const n = ++symSeq;
   const d = {
     id: n, title: `하우징 심벌 ${n}`, box: { x0, y0, x1, y1 }, realWidth: '',
     data: {
-      pdfSrc: vec && state.pdfSrc ? { ...state.pdfSrc, ox: state.pdfSrc.ox + x0, oy: state.pdfSrc.oy + y0 } : null,
-      pdf: null, vec, mode: vec ? 'vector' : 'raster', original: crop, work: cloneCanvas(crop),
+      pdfSrc: src, pdfSrc0: src, cleanMask,
+      pdf: null, vec, mode: state.mode === 'vector' && vec ? 'vector' : 'raster', original: crop, work: cloneCanvas(crop),
       name: `${state.name}_symbol${n}`, res: null, removedCanvas: null, view: null, dark: null,
       edits: newEdits(), undo: [], redo: [], gridGuessed: false, gridPx: null, dirty: true,
     },

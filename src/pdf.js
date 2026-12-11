@@ -226,8 +226,8 @@ function tidy(g) {
 // src = { page, s0(작업 이미지 1px 당 PDF 배율), ox, oy(작업 이미지가 페이지에서 시작하는 위치, px) }
 // 영역 (x0,y0)-(x1,y1) 은 작업 이미지 좌표, k = 작업 1px 당 화면 픽셀
 let hiTask = null;
-export async function renderRegion(src, x0, y0, x1, y1, k) {
-  if (hiTask) { try { hiTask.cancel(); } catch {} hiTask = null; }
+export async function renderRegion(src, x0, y0, x1, y1, k, exclusive = true) {
+  if (exclusive && hiTask) { try { hiTask.cancel(); } catch {} hiTask = null; }
   const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
   const vp = src.page.getViewport({ scale: src.s0 * k });
   const c = document.createElement('canvas');
@@ -235,8 +235,8 @@ export async function renderRegion(src, x0, y0, x1, y1, k) {
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
   const task = src.page.render({ canvasContext: g, viewport: vp, intent: 'print', transform: [1, 0, 0, 1, -(src.ox + x0) * k, -(src.oy + y0) * k] });
-  hiTask = task;
-  try { await task.promise; } catch (e) { if (hiTask === task) hiTask = null; return null; }
+  if (exclusive) hiTask = task;
+  try { await task.promise; } catch (e) { if (hiTask === task) hiTask = null; if (!exclusive) throw e; return null; }
   if (hiTask === task) hiTask = null;
   return c;
 }
