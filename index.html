@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,36 +8,76 @@
 <meta name="referrer" content="no-referrer" />
 <title>IMG → DXF 변환기</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111a24'/><path d='M7 23V9h18v14z M11 13h4v6h-4z M17 13h4v6h-4z' fill='none' stroke='%2337e2a0' stroke-width='2'/></svg>" />
+<script src="src/theme.js"></script>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+<!-- 아이콘 (단색 선형, currentColor) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+    <symbol id="i-erase" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5" stroke-dasharray="3 2.4"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="M15.5 4.5l4 4-9 9H6.5l-2-2a1.5 1.5 0 0 1 0-2.1z"/><path d="M10 9l5 5M13 20.5h7"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 19L19 5"/><path d="M3 21h4M17 3h4" opacity=".55"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx=".5"/></symbol>
+    <symbol id="i-area" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5" stroke-dasharray="3 2.4"/><path d="M7 10h3.5v4H7zM13.5 10H17v4h-3.5z"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2.5V18h15.5M2.5 6H18v15.5"/></symbol>
+    <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M4.6 9A8 8 0 1 1 5.5 16"/></symbol>
+    <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M19.4 9A8 8 0 1 0 18.5 16"/></symbol>
+    <symbol id="i-cline" viewBox="0 0 24 24"><path d="M6.3 17.7L17.7 6.3"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r=".9" fill="currentColor"/></symbol>
+    <symbol id="i-arc" viewBox="0 0 24 24"><path d="M4.5 18a7.5 7.5 0 0 1 15 0"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/><circle cx="19.5" cy="18" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-trim" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.6L20 18M8.2 16.4L20 6"/></symbol>
+    <symbol id="i-fillet" viewBox="0 0 24 24"><path d="M5 20v-8a7 7 0 0 1 7-7h8"/></symbol>
+    <symbol id="i-join" viewBox="0 0 24 24"><path d="M10 14.2a4 4 0 0 1 0-5.6l2.2-2.2a4 4 0 0 1 5.6 5.6l-1.1 1.1"/><path d="M14 9.8a4 4 0 0 1 0 5.6l-2.2 2.2a4 4 0 0 1-5.6-5.6l1.1-1.1"/></symbol>
+    <symbol id="i-delete" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-nodes" viewBox="0 0 24 24"><path d="M5.5 16.5l5.5-8.5 7.5 8.5" opacity=".6"/><circle cx="5" cy="17" r="2.2" fill="currentColor"/><circle cx="11.2" cy="7.5" r="2.2" fill="currentColor"/><circle cx="19" cy="17" r="2.2"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5.5" y="4.5" width="13" height="16" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></symbol>
+    <symbol id="i-half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
+  </defs>
+</svg>
+
 <header class="top">
-  <div class="brand"><span class="logo">⌗</span> IMG <span class="arrow">→</span> DXF</div>
+  <div class="brand"><span class="logo">⌗</span><span class="bt"> IMG <span class="arrow">→</span> DXF</span></div>
   <div class="actions">
-    <label class="btn"><input id="file" type="file" accept="image/*,application/pdf,.pdf" hidden />이미지·PDF 열기</label>
-    <button id="pasteBtn" class="btn" title="복사한 이미지를 붙여넣기 (Ctrl+V)">클립보드 붙여넣기</button>
-    <button id="sample" class="btn ghost">샘플 불러오기</button>
-    <button id="download" class="btn primary" disabled>DXF 다운로드</button>
+    <label class="btn" title="이미지(PNG·JPG) 또는 PDF 열기"><input id="file" type="file" accept="image/*,application/pdf,.pdf" hidden /><svg class="ic"><use href="#i-open"/></svg><span class="lbl">이미지·PDF 열기</span></label>
+    <button id="pasteBtn" class="btn" title="복사한 이미지를 붙여넣기 (Ctrl+V)"><svg class="ic"><use href="#i-paste"/></svg><span class="lbl">붙여넣기</span></button>
+    <button id="download" class="btn primary" disabled title="DXF 파일로 저장"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">DXF 다운로드</span></button>
+    <span class="hsep"></span>
+    <div class="seg" id="themeSeg" role="radiogroup" aria-label="화면 모드">
+      <button data-theme="dark" role="radio" title="다크 모드"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button data-theme="medium" role="radio" title="미디엄 모드"><svg class="ic"><use href="#i-half"/></svg></button>
+      <button data-theme="light" role="radio" title="라이트 모드"><svg class="ic"><use href="#i-sun"/></svg></button>
+    </div>
+    <a class="btn ghost" id="manualBtn" href="manual.html" target="_blank" rel="noopener" title="사용 설명서 (새 탭)"><svg class="ic"><use href="#i-book"/></svg><span class="lbl">설명서</span></a>
   </div>
 </header>
 
 <main class="layout">
   <aside class="panel">
-    <section id="pdfBox" hidden>
-      <h3>PDF</h3>
+    <details class="sec" id="pdfBox" hidden open>
+      <summary>PDF</summary>
       <div class="btnrow pdfnav">
         <button id="pdfPrev" class="btn sm" title="이전 쪽">◀</button>
         <span id="pdfPage">1 / 1</span>
         <button id="pdfNext" class="btn sm" title="다음 쪽">▶</button>
       </div>
-      <label class="check"><input id="pdfModeVec" type="radio" name="pdfMode" checked /> 벡터 그대로 (CAD 에서 내보낸 PDF)</label>
+      <label class="check"><input id="pdfModeVec" type="radio" name="pdfMode" checked /> 벡터 그대로 (CAD 출력 PDF)</label>
       <label class="check"><input id="pdfModeRas" type="radio" name="pdfMode" /> 이미지로 인식 (스캔 PDF)</label>
       <div class="hint" id="pdfInfo"></div>
       <div class="hint">벡터 모드: PDF 의 선·곡선·사각형을 그대로 가져오고 글자는 제외합니다. 필요 없는 부분은 [영역 지우기]로 드래그하면 그 안의 도형이 지워집니다.</div>
-    </section>
+    </details>
 
-    <section>
-      <h3>인식 설정</h3>
+    <details class="sec" open>
+      <summary>인식 설정</summary>
       <label class="row">
         <span>임계값 <em id="thrVal">자동</em></span>
         <input id="threshold" type="range" min="0" max="250" step="5" value="0" />
@@ -55,14 +95,14 @@
         <input id="joinGap" type="range" min="0" max="60" step="1" value="8" />
       </label>
       <label class="check"><input id="removeAnnotations" type="checkbox" checked /> 지시선 · 원문자 제거</label>
-      <label class="check"><input id="removeText" type="checkbox" checked /> 글자 제거 (핀 번호 · 로고 문자)</label>
+      <label class="check"><input id="removeText" type="checkbox" checked /> 글자 제거 (핀 번호 · 로고)</label>
       <label class="check"><input id="detectRects" type="checkbox" checked /> 사각형(핀 구멍) 인식</label>
       <label class="check"><input id="fitArcs" type="checkbox" checked /> 곡선을 호(ARC)로 변환</label>
-      <label class="check"><input id="straighten" type="checkbox" checked /> 찌그러진 선 바로잡기 (수평·수직 정렬)</label>
-    </section>
+      <label class="check" title="살짝 기울거나 계단처럼 어긋난 선을 수평·수직으로 정렬"><input id="straighten" type="checkbox" checked /> 찌그러진 선 바로잡기</label>
+    </details>
 
-    <section>
-      <h3>이미지 편집</h3>
+    <details class="sec">
+      <summary>이미지 편집</summary>
       <div class="hint">원본 위 도구 모음에서 도구를 고른 뒤 원본(또는 결과) 위를 드래그합니다. 편집하면 자동으로 다시 변환합니다.</div>
       <label class="row" id="brushRow">
         <span>지우개 크기 <em id="brushVal">12 px</em></span>
@@ -76,14 +116,14 @@
       </label>
       <label class="check"><input id="snapPt" type="checkbox" checked /> 원·호: 선 끝점에 자동 맞춤</label>
       <div class="btnrow">
-        <button id="undoEdit" class="btn sm" disabled title="Ctrl+Z">↶ 되돌리기</button>
-        <button id="redoEdit" class="btn sm" disabled title="Ctrl+Y">↷ 다시</button>
+        <button id="undoEdit" class="btn sm" disabled title="Ctrl+Z"><svg class="ic"><use href="#i-undo"/></svg>되돌리기</button>
+        <button id="redoEdit" class="btn sm" disabled title="Ctrl+Y"><svg class="ic"><use href="#i-redo"/></svg>다시</button>
         <button id="resetEdits" class="btn sm" disabled>원본으로</button>
       </div>
-    </section>
+    </details>
 
-    <section>
-      <h3>핀 구멍 배열 자동 추가</h3>
+    <details class="sec">
+      <summary>핀 구멍 배열 자동 추가</summary>
       <div class="hint">행 × 열을 입력하면 커넥터 외곽 폭의 <b>가운데</b>에 맞춰 사각형을 배치합니다. 단위 <b id="gridUnit">px</b></div>
       <label class="row">
         <span>배열 (행 X 열)</span>
@@ -98,77 +138,98 @@
         <label>가로 오프셋<input id="gDX" type="number" step="0.1" value="0" /></label>
       </div>
       <div class="btnrow">
-        <button id="gridGuess" class="btn sm" title="인식된 핀에서 크기·피치·위치를 가져옵니다">인식값으로 채우기</button>
-        <button id="gridApply" class="btn sm primary">배열 적용</button>
-        <button id="gridClear" class="btn sm" disabled>배열 지우기</button>
+        <button id="gridGuess" class="btn sm" title="인식된 핀에서 크기·피치·위치를 가져옵니다">인식값</button>
+        <button id="gridApply" class="btn sm primary" title="입력한 배열을 도면에 적용">적용</button>
+        <button id="gridClear" class="btn sm" disabled title="적용한 배열 지우기">지우기</button>
       </div>
-    </section>
+    </details>
 
-    <section>
-      <h3>출력 크기</h3>
+    <details class="sec">
+      <summary>출력 크기</summary>
       <label class="row">
         <span>도면 실제 폭 (mm)</span>
         <input id="realWidth" type="number" min="0" step="0.1" placeholder="비우면 1px = 1mm" />
       </label>
       <div class="hint" id="scaleInfo">1 px = 1 mm</div>
-    </section>
+    </details>
 
-    <section>
-      <h3>결과</h3>
+    <details class="sec" open>
+      <summary>결과 상세</summary>
       <dl class="stats" id="stats"><dt>상태</dt><dd>이미지를 열어주세요</dd></dl>
       <div class="hint">모든 도형은 레이어 <b>OUTLINE</b> 하나, 색상 하나(ByLayer)로 저장됩니다.</div>
-    </section>
+    </details>
   </aside>
 
   <section class="views" id="views">
     <div class="view">
       <div class="view-head">
-        <span>변환 전 · 원본</span>
+        <span class="vh-title">변환 전 · 원본</span>
         <label class="check sm"><input id="showRemoved" type="checkbox" checked /> 제거 영역 표시</label>
       </div>
       <div class="tools" id="tools">
-        <button class="tool on" data-tool="pan" title="이동 (V)">✋ 이동</button>
-        <button class="tool" data-tool="erase" title="영역 지우기 (E): 드래그한 사각 영역을 지움">▭ 영역 지우기</button>
-        <button class="tool" data-tool="brush" title="지우개 (B): 문질러서 지움">◯ 지우개</button>
-        <button class="tool" data-tool="line" title="선 그리기 (L): 원본 이미지에 끊긴 선을 그려 넣고 다시 변환">╱ 선 그리기</button>
-        <button class="tool" data-tool="pin" title="핀 구멍 (P): 드래그로 사각형 추가, 클릭으로 사각형 삭제">□ 핀 구멍</button>
-        <button class="tool" data-tool="area" title="핀 영역 (G): 빈 영역을 드래그 → 핀 배열을 그 높이에 배치">▦ 핀 영역</button>
-        <button class="tool" data-tool="crop" title="자르기 (C): 남길 영역을 드래그">✂ 자르기</button>
-        <span class="sep"></span>
-        <button class="tool act" id="rotL" title="왼쪽으로 90° 회전">⟲</button>
-        <button class="tool act" id="rotR" title="오른쪽으로 90° 회전 (R)">⟳</button>
+        <div class="tgrp">
+          <button class="tool on" data-tool="pan" title="이동 (V)"><svg class="ic"><use href="#i-pan"/></svg><span class="lbl">이동</span></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool" data-tool="erase" title="영역 지우기 (E): 드래그한 사각 영역을 지움"><svg class="ic"><use href="#i-erase"/></svg><span class="lbl">영역 지우기</span></button>
+          <button class="tool" data-tool="brush" title="지우개 (B): 문질러서 지움"><svg class="ic"><use href="#i-brush"/></svg><span class="lbl">지우개</span></button>
+          <button class="tool" data-tool="line" title="선 그리기 (L): 원본 이미지에 끊긴 선을 그려 넣고 다시 변환"><svg class="ic"><use href="#i-line"/></svg><span class="lbl">선 그리기</span></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool" data-tool="pin" title="핀 구멍 (P): 드래그로 사각형 추가, 클릭으로 사각형 삭제"><svg class="ic"><use href="#i-pin"/></svg><span class="lbl">핀 구멍</span></button>
+          <button class="tool" data-tool="area" title="핀 영역 (G): 빈 영역을 드래그 → 핀 배열을 그 높이에 배치"><svg class="ic"><use href="#i-area"/></svg><span class="lbl">핀 영역</span></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool" data-tool="crop" title="자르기 (C): 남길 영역을 드래그"><svg class="ic"><use href="#i-crop"/></svg><span class="lbl">자르기</span></button>
+          <button class="tool act" id="rotL" title="왼쪽으로 90° 회전"><svg class="ic"><use href="#i-rotl"/></svg></button>
+          <button class="tool act" id="rotR" title="오른쪽으로 90° 회전 (R)"><svg class="ic"><use href="#i-rotr"/></svg></button>
+        </div>
       </div>
       <canvas id="cvSrc"></canvas>
     </div>
     <div class="view dark">
       <div class="view-head">
-        <span>변환 후 · DXF 미리보기</span>
+        <span class="vh-title">변환 후 · DXF</span>
+        <span class="sum" id="sumChip"></span>
         <label class="check sm"><input id="ghost" type="checkbox" /> 원본 겹쳐보기</label>
-        <label class="check sm"><input id="showNodes" type="checkbox" /> 끝점 표시</label>
+        <input id="showNodes" type="checkbox" hidden />
       </div>
       <div class="tools" id="cadTools">
-        <span class="cadlabel">CAD</span>
-        <button class="tool" data-tool="pan" title="이동 (V)">✋</button>
-        <button class="tool" data-tool="cline" title="선 (D): 드래그로 선 그리기 (끝점·수평/수직 자동 맞춤)">╱ 선</button>
-        <button class="tool" data-tool="circle" title="원 (O): 중심에서 드래그">○ 원</button>
-        <button class="tool" data-tool="arc" title="호 (A): 시작점·경유점·끝점 3번 클릭">◠ 호</button>
-        <span class="sep"></span>
-        <button class="tool" data-tool="trim" title="트림 (T): 잘라낼 부분을 클릭 → 다른 선과 만나는 점까지 잘림">✂ 트림</button>
-        <button class="tool" data-tool="fillet" title="라운드 (F): 선 두 개를 차례로 클릭 → 반지름으로 둥글게">⌒ 라운드</button>
-        <button class="tool" data-tool="join" title="잇기 (J): 두 부분을 차례로 클릭 → 선↔선, 선↔사각형 변·모서리 연결">⟷ 잇기</button>
-        <button class="tool" data-tool="delete" title="삭제 (X): 지울 개체 클릭">✕ 삭제</button>
-        <span class="sep"></span>
-        <button class="tool act" id="cadUndo" title="되돌리기 (Ctrl+Z)">↶</button>
-        <button class="tool act" id="cadRedo" title="다시 (Ctrl+Y)">↷</button>
-        <span class="sep"></span>
-        <button class="tool act" id="nodesBtn" title="끝점 표시 (N): 선·호 끝점을 점으로, 끊긴 끝점은 빨간 원으로 표시">◉ 끝점</button>
+        <div class="tgrp">
+          <span class="cadlabel">CAD</span>
+          <button class="tool" data-tool="pan" title="이동 (V)"><svg class="ic"><use href="#i-pan"/></svg><span class="lbl">이동</span></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool" data-tool="cline" title="선 (D): 드래그로 선 그리기 (끝점·수평/수직 자동 맞춤)"><svg class="ic"><use href="#i-cline"/></svg><span class="lbl">선</span></button>
+          <button class="tool" data-tool="circle" title="원 (O): 중심에서 드래그"><svg class="ic"><use href="#i-circle"/></svg><span class="lbl">원</span></button>
+          <button class="tool" data-tool="arc" title="호 (A): 시작점·경유점·끝점 3번 클릭"><svg class="ic"><use href="#i-arc"/></svg><span class="lbl">호</span></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool" data-tool="trim" title="트림 (T): 잘라낼 부분을 클릭 → 다른 선과 만나는 점까지 잘림"><svg class="ic"><use href="#i-trim"/></svg><span class="lbl">트림</span></button>
+          <button class="tool" data-tool="fillet" title="라운드 (F): 선 두 개를 차례로 클릭 → 반지름으로 둥글게"><svg class="ic"><use href="#i-fillet"/></svg><span class="lbl">라운드</span></button>
+          <button class="tool" data-tool="join" title="잇기 (J): 두 부분을 차례로 클릭 → 선↔선, 선↔사각형 변·모서리 연결"><svg class="ic"><use href="#i-join"/></svg><span class="lbl">잇기</span></button>
+          <button class="tool" data-tool="delete" title="삭제 (X): 지울 개체 클릭"><svg class="ic"><use href="#i-delete"/></svg><span class="lbl">삭제</span></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool act" id="cadUndo" title="되돌리기 (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
+          <button class="tool act" id="cadRedo" title="다시 (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
+        </div>
+        <div class="tgrp">
+          <button class="tool tog" id="nodesBtn" title="끝점 표시 (N): 선·호 끝점을 점으로, 끊긴 끝점은 빨간 원으로 표시" aria-pressed="false"><svg class="ic"><use href="#i-nodes"/></svg><span class="lbl">끝점</span></button>
+        </div>
       </div>
       <canvas id="cvDst"></canvas>
     </div>
     <div class="drop" id="drop">
-      <div>
-        <strong>이미지나 PDF 를 여기에 끌어다 놓거나</strong>
-        <span>이미지·PDF 파일 · 복사한 이미지는 Ctrl+V 또는 [클립보드 붙여넣기] · 파일은 [이미지·PDF 열기]</span>
+      <div class="drop-box">
+        <svg class="ic big"><use href="#i-open"/></svg>
+        <strong>이미지나 PDF 를 여기에 끌어다 놓으세요</strong>
+        <span>PNG · JPG · PDF · 복사한 이미지는 Ctrl+V</span>
+        <div class="btnrow center">
+          <label class="btn primary"><input id="file2" type="file" accept="image/*,application/pdf,.pdf" hidden /><svg class="ic"><use href="#i-open"/></svg>파일 열기</label>
+          <button class="btn" id="paste2"><svg class="ic"><use href="#i-paste"/></svg>붙여넣기</button>
+        </div>
+        <span class="small">파일은 이 컴퓨터의 브라우저 안에서만 처리되며 외부로 전송되지 않습니다.</span>
       </div>
     </div>
     <div class="busy" id="busy" hidden>변환 중…</div>

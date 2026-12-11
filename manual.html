@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta name="referrer" content="no-referrer" />
+<title>사용 설명서 · IMG → DXF 변환기</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111a24'/><path d='M7 23V9h18v14z M11 13h4v6h-4z M17 13h4v6h-4z' fill='none' stroke='%2337e2a0' stroke-width='2'/></svg>" />
+<script src="src/theme.js"></script>
+<link rel="stylesheet" href="style.css" />
+<style>
+  html, body { height: auto; }
+  body { display: block; }
+  .m-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  .m-wrap { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; max-width: 1180px; margin: 0 auto; padding: 24px 20px 80px; }
+  .toc { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 90px); overflow-y: auto; font-size: 13px; }
+  .toc b { display: block; font-size: 12px; color: var(--muted); letter-spacing: .08em; margin: 4px 0 8px; }
+  .toc a { display: block; color: var(--text); text-decoration: none; padding: 5px 8px; border-radius: 6px; }
+  .toc a:hover { background: var(--hover); }
+  .toc a.sub { padding-left: 20px; color: var(--muted); }
+  article { min-width: 0; line-height: 1.7; font-size: 15px; }
+  .cover { border: 1px solid var(--line); border-radius: 14px; padding: 28px; background: var(--panel); margin-bottom: 28px; }
+  .cover h1 { margin: 0 0 6px; font-size: 28px; }
+  .cover p { margin: 4px 0; color: var(--muted); }
+  .cover .model { font-variant-numeric: tabular-nums; color: var(--accent-ink); font-weight: 700; letter-spacing: .06em; font-size: 13px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; padding-top: 12px; border-top: 2px solid var(--line); scroll-margin-top: 70px; }
+  h2 .no { color: var(--accent-ink); margin-right: 8px; font-variant-numeric: tabular-nums; }
+  h3 { font-size: 17px; margin: 26px 0 8px; scroll-margin-top: 70px; }
+  p { margin: 8px 0; }
+  ol, ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--raised); font-weight: 700; white-space: nowrap; }
+  td.n { width: 44px; text-align: center; font-weight: 700; color: var(--accent-ink); }
+  kbd { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--raised); font: 12px/1.6 ui-monospace, Consolas, monospace; }
+  .note { border-left: 4px solid var(--accent2); background: var(--raised); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .caution { border-left: 4px solid var(--sel); background: var(--raised); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .warnbox { border: 1px solid var(--warn); background: var(--warn-bg); padding: 12px 16px; border-radius: 8px; margin: 12px 0; }
+  .note b:first-child, .caution b:first-child, .warnbox b:first-child { display: block; margin-bottom: 2px; }
+  .fig { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 12px 0 6px; }
+  .fig img { display: block; width: 100%; height: auto; }
+  .co { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%; background: #ff4d6d; color: #fff; font: 700 12px/24px "Segoe UI", sans-serif; text-align: center; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.4); }
+  .figcap { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .ico { display: inline-flex; vertical-align: -3px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 38px; margin: 10px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 13px; text-align: center; line-height: 26px; }
+  .foot2 { margin-top: 48px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media (max-width: 900px) {
+    .m-wrap { grid-template-columns: 1fr; gap: 0; }
+    .toc { position: static; max-height: none; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 16px; }
+    .co { width: 18px; height: 18px; font-size: 10px; line-height: 18px; }
+    .m-top .lbl { display: none; }
+  }
+  @media print {
+    .m-top, .toc { display: none; }
+    .m-wrap { display: block; padding: 0; }
+    h2 { break-before: page; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></symbol>
+  <symbol id="i-half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2M7 14h10v6H7z"/></symbol>
+</defs></svg>
+
+<header class="m-top">
+  <div class="brand"><span class="logo">⌗</span> 사용 설명서</div>
+  <div class="actions">
+    <a class="btn" href="index.html"><svg class="ic"><use href="#i-back"/></svg><span class="lbl">앱으로 돌아가기</span></a>
+    <button class="btn" id="printBtn" title="인쇄 또는 PDF 로 저장"><svg class="ic"><use href="#i-print"/></svg><span class="lbl">인쇄</span></button>
+    <div class="seg" id="themeSeg" role="radiogroup" aria-label="화면 모드">
+      <button data-theme="dark" role="radio" title="다크 모드"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button data-theme="medium" role="radio" title="미디엄 모드"><svg class="ic"><use href="#i-half"/></svg></button>
+      <button data-theme="light" role="radio" title="라이트 모드"><svg class="ic"><use href="#i-sun"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<div class="m-wrap">
+<nav class="toc" aria-label="목차">
+  <b>목차</b>
+  <a href="#s1">1. 안전 및 개인정보 안내</a>
+  <a href="#s2">2. 제품 개요</a>
+  <a href="#s3">3. 사용 환경</a>
+  <a href="#s4">4. 각 부 명칭</a>
+  <a href="#s5">5. 빠른 시작</a>
+  <a href="#s6">6. 파일 불러오기</a>
+  <a class="sub" href="#s6-pdf">PDF 불러오기</a>
+  <a href="#s7">7. 인식 설정</a>
+  <a href="#s8">8. 원본 편집 도구</a>
+  <a href="#s9">9. CAD 편집 도구</a>
+  <a class="sub" href="#s9-nodes">끝점 표시와 끊긴 끝</a>
+  <a href="#s10">10. 핀 구멍 배열</a>
+  <a href="#s11">11. 출력 크기와 DXF 저장</a>
+  <a href="#s12">12. 화면 모드</a>
+  <a href="#s13">13. 단축키</a>
+  <a href="#s14">14. 문제 해결</a>
+  <a href="#s15">15. 제품 사양</a>
+  <a href="#s16">16. 용어 설명</a>
+</nav>
+
+<article>
+  <div class="cover">
+    <div class="model">MODEL · IMG-DXF · WEB</div>
+    <h1>IMG → DXF 변환기 사용 설명서</h1>
+    <p>커넥터 도면 이미지·PDF 를 CAD 용 DXF 파일로 바꾸는 웹 프로그램</p>
+    <p>사용 전에 이 설명서를 읽고, 필요할 때 다시 볼 수 있도록 보관하세요. 오른쪽 위 [인쇄] 로 PDF 로 저장할 수 있습니다.</p>
+  </div>
+
+  <h2 id="s1"><span class="no">1</span>안전 및 개인정보 안내</h2>
+  <div class="warnbox"><b>⚠ 개인정보 · 도면 보안</b>
+    불러온 이미지·PDF 와 만들어진 DXF 는 <b>이 컴퓨터의 브라우저 안에서만</b> 처리됩니다. 서버로 올리지 않으며, 외부로 나가는 모든 네트워크 요청은 보안 정책(CSP)으로 차단되어 있습니다. 외부 글꼴·분석 도구·광고도 쓰지 않습니다.</div>
+  <ul>
+    <li>저장되는 것은 <b>화면 모드 선택값</b> 하나뿐이며 이 브라우저(localStorage)에만 남습니다.</li>
+    <li>탭을 닫으면 불러온 도면과 편집 내용은 사라집니다. 결과는 반드시 [DXF 다운로드] 로 저장하세요.</li>
+    <li>회사 보안 규정상 웹 프로그램 사용이 제한되는 도면이라면 관리자에게 먼저 확인하세요.</li>
+  </ul>
+  <div class="caution"><b>주의</b>
+    자동 인식 결과는 원본 품질에 따라 달라집니다. 생산·금형용 도면으로 쓰기 전에 반드시 치수와 형상을 CAD 에서 확인하세요.</div>
+
+  <h2 id="s2"><span class="no">2</span>제품 개요</h2>
+  <p>이 프로그램은 커넥터 외형도 같은 선 도면 이미지에서 외곽선·핀 구멍·곡선을 찾아 DXF(CAD 교환 형식)로 만듭니다.</p>
+  <ul>
+    <li><b>자동 정리</b>: 지시선, 원문자(①②…), 핀 번호 같은 글자를 지우고 외형만 남깁니다.</li>
+    <li><b>도형 인식</b>: 직선은 LINE, 곡선은 ARC/CIRCLE, 핀 구멍은 사각형(닫힌 POLYLINE)으로 만듭니다.</li>
+    <li><b>보정</b>: 겹친 선 병합, 찌그러진 선 수평·수직 정렬, 끊긴 선 잇기를 자동으로 합니다.</li>
+    <li><b>편집</b>: 원본을 손보는 도구와, 결과 도면을 직접 고치는 CAD 도구(선·원·호·트림·라운드·잇기·삭제)가 있습니다.</li>
+    <li><b>PDF</b>: CAD 에서 내보낸 PDF 는 선을 그대로(벡터) 가져오고, 스캔 PDF 는 이미지처럼 인식합니다.</li>
+    <li><b>출력</b>: 모든 도형은 레이어 <b>OUTLINE</b> 하나, 색 하나(ByLayer)로 저장됩니다.</li>
+  </ul>
+
+  <h2 id="s3"><span class="no">3</span>사용 환경</h2>
+  <table>
+    <tr><th>항목</th><th>권장</th></tr>
+    <tr><td>브라우저</td><td>최신 Chrome · Edge (Firefox · Safari 도 동작)</td></tr>
+    <tr><td>화면</td><td>가로 1280 px 이상 권장. 900 px 이하에서는 세로 배치·아이콘 버튼으로 바뀝니다.</td></tr>
+    <tr><td>설치</td><td>필요 없음. 주소를 열면 바로 사용합니다.</td></tr>
+    <tr><td>인터넷</td><td>페이지를 처음 열 때만 필요. 변환 작업은 인터넷을 쓰지 않습니다.</td></tr>
+    <tr><td>입력 파일</td><td>PNG · JPG · BMP · WEBP 등 이미지, PDF, 클립보드 이미지</td></tr>
+  </table>
+
+  <h2 id="s4"><span class="no">4</span>각 부 명칭</h2>
+  <div class="fig">
+    <img src="docs/screen.png" alt="프로그램 전체 화면" width="1440" height="900" />
+    <span class="co" style="left:59.6%;top:3.1%">1</span>
+    <span class="co" style="left:69.2%;top:3.1%">2</span>
+    <span class="co" style="left:78.3%;top:3.1%">3</span>
+    <span class="co" style="left:88.1%;top:3.1%">4</span>
+    <span class="co" style="left:95.5%;top:3.1%">5</span>
+    <span class="co" style="left:10%;top:9.3%">6</span>
+    <span class="co" style="left:10%;top:68.1%">7</span>
+    <span class="co" style="left:32.6%;top:12.9%">8</span>
+    <span class="co" style="left:39.6%;top:44%">9</span>
+    <span class="co" style="left:82%;top:8.6%">10</span>
+    <span class="co" style="left:76.4%;top:12.9%">11</span>
+    <span class="co" style="left:79.9%;top:77%">12</span>
+    <span class="co" style="left:31.3%;top:98.4%">13</span>
+  </div>
+  <div class="figcap">그림 1. 전체 화면 (다크 모드, 도면을 불러온 상태)</div>
+  <table>
+    <tr><th>번호</th><th>이름</th><th>기능</th></tr>
+    <tr><td class="n">1</td><td>이미지·PDF 열기</td><td>컴퓨터에서 파일을 고릅니다. 미리보기 영역에 끌어다 놓아도 됩니다.</td></tr>
+    <tr><td class="n">2</td><td>붙여넣기</td><td>복사한 이미지(캡처 등)를 불러옵니다. <kbd>Ctrl</kbd>+<kbd>V</kbd> 와 같습니다.</td></tr>
+    <tr><td class="n">3</td><td>DXF 다운로드</td><td>현재 결과를 DXF 파일로 저장합니다. 변환이 끝나야 켜집니다.</td></tr>
+    <tr><td class="n">4</td><td>화면 모드</td><td>다크 · 미디엄 · 라이트 중에서 고릅니다. (12장)</td></tr>
+    <tr><td class="n">5</td><td>설명서</td><td>이 설명서를 새 탭으로 엽니다.</td></tr>
+    <tr><td class="n">6</td><td>설정 사이드바</td><td>인식 설정·이미지 편집·핀 구멍 배열·출력 크기 항목. 제목을 누르면 접고 펼칩니다.</td></tr>
+    <tr><td class="n">7</td><td>결과 상세</td><td>선·호·원·핀 개수, 끊긴 끝점, 선 두께, 처리 시간을 보여줍니다.</td></tr>
+    <tr><td class="n">8</td><td>원본 도구 모음</td><td>원본 이미지를 고치는 도구 (8장). 좁은 화면에서는 아이콘만 보이고, 고른 도구는 이름이 함께 보입니다.</td></tr>
+    <tr><td class="n">9</td><td>원본 미리보기</td><td>불러온 원본. 빨갛게 표시된 부분은 자동으로 지운 지시선·원문자입니다.</td></tr>
+    <tr><td class="n">10</td><td>결과 요약</td><td>선·호·핀 개수 요약. 끊긴 끝이 있으면 빨간 <b>⚠ 끊긴 끝 N</b> 이 뜨고, 누르면 위치가 표시됩니다.</td></tr>
+    <tr><td class="n">11</td><td>CAD 도구 모음</td><td>결과 도면을 직접 고치는 도구 (9장).</td></tr>
+    <tr><td class="n">12</td><td>DXF 미리보기</td><td>저장될 결과 도면. 휠로 확대, 드래그로 이동, 더블클릭으로 화면 맞춤.</td></tr>
+    <tr><td class="n">13</td><td>상태 줄</td><td>지금 고른 도구의 사용법을 한 줄로 알려줍니다.</td></tr>
+  </table>
+
+  <h2 id="s5"><span class="no">5</span>빠른 시작</h2>
+  <ol class="steps">
+    <li><b>파일 불러오기</b> — [이미지·PDF 열기]를 누르거나, 파일을 미리보기 영역에 끌어다 놓거나, 캡처한 이미지를 <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 붙여넣습니다. 첫 화면의 [파일 열기] · [붙여넣기] 버튼을 써도 됩니다.</li>
+    <li><b>자동 변환 확인</b> — 불러오면 바로 변환됩니다. 오른쪽 DXF 미리보기와 머리의 결과 요약을 봅니다.</li>
+    <li><b>끊긴 곳 확인</b> — 요약에 <b>⚠ 끊긴 끝</b> 이 있으면 눌러서 빨간 원 위치를 봅니다. [끊긴 선 잇기] 값을 올리거나 CAD [잇기] 도구로 고칩니다.</li>
+    <li><b>필요하면 편집</b> — 남은 글자·잡티는 [영역 지우기], 빠진 핀은 [핀 구멍], 결과 수정은 CAD 도구로 합니다.</li>
+    <li><b>크기 맞추기</b> — [출력 크기]에 도면의 실제 폭(mm)을 넣으면 그 크기로 저장됩니다.</li>
+    <li><b>저장</b> — [DXF 다운로드]를 누릅니다.</li>
+  </ol>
+
+  <h2 id="s6"><span class="no">6</span>파일 불러오기</h2>
+  <table>
+    <tr><th>방법</th><th>설명</th></tr>
+    <tr><td>파일 열기</td><td>머리의 [이미지·PDF 열기] 또는 첫 화면의 [파일 열기]</td></tr>
+    <tr><td>끌어 놓기</td><td>탐색기의 파일을 미리보기 영역으로 끌어다 놓기 (테두리가 초록으로 바뀌면 놓습니다)</td></tr>
+    <tr><td>붙여넣기</td><td>캡처 도구로 복사한 뒤 <kbd>Ctrl</kbd>+<kbd>V</kbd> 또는 [붙여넣기] 버튼</td></tr>
+  </table>
+  <div class="note"><b>좋은 결과를 얻는 원본</b>
+    흰 바탕에 검은 선, 기울지 않은 정면도, 도면 폭이 600 px 이상인 이미지가 가장 잘 인식됩니다. 작은 이미지는 내부에서 자동으로 확대해 처리합니다(최대 4배, 긴 변 약 1800 px 기준). 기울어진 스캔은 [회전] 도구로 먼저 바로 세우세요.</div>
+
+  <h3 id="s6-pdf">PDF 불러오기</h3>
+  <p>PDF 를 열면 사이드바 맨 위에 <b>PDF</b> 항목이 나타납니다.</p>
+  <table>
+    <tr><th>항목</th><th>설명</th></tr>
+    <tr><td>◀ 1 / N ▶</td><td>여러 쪽 PDF 에서 변환할 쪽을 고릅니다.</td></tr>
+    <tr><td>벡터 그대로</td><td>CAD 에서 내보낸 PDF 용. 선·곡선·사각형 좌표를 그대로 가져오므로 가장 정확합니다. 글자와 흰색 선은 빠집니다. 도형이 3개 이상 들어 있으면 자동으로 이 모드가 선택됩니다.</td></tr>
+    <tr><td>이미지로 인식</td><td>스캔 PDF 용. 쪽을 그림으로 바꾼 뒤 이미지와 같은 방식으로 인식합니다.</td></tr>
+  </table>
+  <p>벡터 모드에서는 원본 이미지가 없으므로 지우개·선 그리기·자르기·회전과 인식 설정이 꺼집니다. 필요 없는 도형은 [영역 지우기]로 드래그하면 <b>영역 안에 완전히 들어간 도형</b>이 지워집니다.</p>
+
+  <h2 id="s7"><span class="no">7</span>인식 설정</h2>
+  <p>값을 바꾸면 곧바로 다시 변환됩니다.</p>
+  <table>
+    <tr><th>설정</th><th>범위 (기본값)</th><th>설명 · 조정 요령</th></tr>
+    <tr><td>임계값</td><td>0–250 (자동)</td><td>선과 바탕을 가르는 밝기 기준. 0 은 자동. 흐린 선이 빠지면 값을 올리고, 잡티가 선으로 잡히면 내립니다.</td></tr>
+    <tr><td>겹친 선 병합 간격</td><td>0–4 px (1.0)</td><td>나란히 겹친 두 선을 한 선으로 합치는 거리. 이중선이 남으면 올립니다.</td></tr>
+    <tr><td>단순화 허용오차</td><td>0.3–3 px (1.0)</td><td>곡선을 직선 조각으로 줄일 때 허용하는 오차. 크게 하면 선 개수가 줄고 매끈해지지만 세부가 뭉개집니다.</td></tr>
+    <tr><td>끊긴 선 잇기</td><td>0–60 px (8)</td><td>이 거리 안의 끊긴 끝을 잇습니다. 선↔선, 선↔사각형 변·모서리, 호 끝까지 잇고, 원본 잉크를 따라가는지 검사해 엉뚱한 연결을 막습니다. 0 이면 끔.</td></tr>
+    <tr><td>지시선 · 원문자 제거</td><td>켬</td><td>①② 같은 원문자와 거기서 나온 지시선을 지웁니다.</td></tr>
+    <tr><td>글자 제거</td><td>켬</td><td>핀 번호·로고 같은 글자를 지웁니다.</td></tr>
+    <tr><td>사각형(핀 구멍) 인식</td><td>켬</td><td>네모난 핀 구멍을 닫힌 사각형 하나로 만듭니다.</td></tr>
+    <tr><td>곡선을 호(ARC)로 변환</td><td>켬</td><td>둥근 모서리를 ARC 로 만듭니다. 끄면 짧은 직선 여러 개가 됩니다.</td></tr>
+    <tr><td>찌그러진 선 바로잡기</td><td>켬</td><td>살짝 기울거나 계단처럼 어긋난 선을 수평·수직으로 정렬합니다.</td></tr>
+  </table>
+
+  <h2 id="s8"><span class="no">8</span>원본 편집 도구</h2>
+  <p>원본 미리보기 위 도구 모음입니다. 원본을 고치면 자동으로 다시 변환합니다. <kbd>Esc</kbd> 는 언제나 [이동] 으로 돌아갑니다.</p>
+  <table>
+    <tr><th>도구</th><th>키</th><th>사용법</th></tr>
+    <tr><td>이동</td><td><kbd>V</kbd></td><td>드래그: 화면 이동 · 휠: 확대/축소 · 더블클릭: 화면 맞춤</td></tr>
+    <tr><td>영역 지우기</td><td><kbd>E</kbd></td><td>지울 부분을 사각형으로 드래그 → 흰색으로 지움. 결과 화면에서 드래그해도 같은 위치가 지워집니다.</td></tr>
+    <tr><td>지우개</td><td><kbd>B</kbd></td><td>문질러서 지움. 크기는 사이드바 [이미지 편집 › 지우개 크기].</td></tr>
+    <tr><td>선 그리기</td><td><kbd>L</kbd></td><td>끊긴 선을 원본에 그려 넣음. 수평/수직 자동 맞춤.</td></tr>
+    <tr><td>핀 구멍</td><td><kbd>P</kbd></td><td>드래그: 사각형 추가(벽 중심에 자동 맞춤) · 클릭: 사각형 삭제</td></tr>
+    <tr><td>핀 영역</td><td><kbd>G</kbd></td><td>핀을 넣을 빈 영역을 드래그 → 핀 배열이 그 높이 가운데에 놓입니다. (10장)</td></tr>
+    <tr><td>자르기</td><td><kbd>C</kbd></td><td>남길 영역을 드래그.</td></tr>
+    <tr><td>회전</td><td><kbd>R</kbd></td><td>왼쪽/오른쪽 90° 회전. (<kbd>R</kbd> 은 오른쪽)</td></tr>
+  </table>
+  <p>편집 기록은 [되돌리기] <kbd>Ctrl</kbd>+<kbd>Z</kbd>, [다시] <kbd>Ctrl</kbd>+<kbd>Y</kbd>, 모두 취소는 사이드바 [원본으로] 입니다.</p>
+
+  <h2 id="s9"><span class="no">9</span>CAD 편집 도구</h2>
+  <p>DXF 미리보기 위 도구 모음입니다. 결과 도면을 직접 고치며, 고친 내용은 설정을 바꿔 다시 변환해도 유지됩니다.</p>
+  <table>
+    <tr><th>도구</th><th>키</th><th>사용법</th></tr>
+    <tr><td>선</td><td><kbd>D</kbd></td><td>드래그로 선 그리기. 근처 끝점과 수평/수직에 자동 맞춤.</td></tr>
+    <tr><td>원</td><td><kbd>O</kbd></td><td>중심에서 바깥으로 드래그.</td></tr>
+    <tr><td>호</td><td><kbd>A</kbd></td><td>시작점 → 경유점 → 끝점 차례로 3번 클릭.</td></tr>
+    <tr><td>트림</td><td><kbd>T</kbd></td><td>잘라낼 부분을 클릭 → 다른 선과 만나는 점 사이(또는 끝까지)가 잘립니다.</td></tr>
+    <tr><td>라운드</td><td><kbd>F</kbd></td><td>선 두 개를 차례로 클릭(남길 쪽) → 사이드바의 [라운드 반지름] 으로 둥글게.</td></tr>
+    <tr><td>잇기</td><td><kbd>J</kbd></td><td>두 부분을 차례로 클릭. 선↔선은 한 줄로 합치거나 모서리로 만나고, 선↔사각형은 클릭한 변까지 늘이거나 꼭짓점에 붙입니다.</td></tr>
+    <tr><td>삭제</td><td><kbd>X</kbd> <kbd>Del</kbd></td><td>지울 선·호·원·사각형을 클릭.</td></tr>
+    <tr><td>되돌리기 / 다시</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>원본 편집과 CAD 편집을 함께 되돌립니다.</td></tr>
+  </table>
+
+  <h3 id="s9-nodes">끝점 표시와 끊긴 끝</h3>
+  <p>[끝점] 버튼(<kbd>N</kbd>)을 켜면 모든 선·호의 끝이 주황 점으로, <b>아무것과도 이어지지 않은 끝</b>은 빨간 원으로 표시됩니다. 켜져 있으면 버튼 테두리가 초록으로 바뀝니다.</p>
+  <ul>
+    <li>결과 요약의 <b>⚠ 끊긴 끝 N</b> 을 누르면 끝점 표시가 켜집니다.</li>
+    <li>끊긴 끝이 모두 없어지면 요약에 <b>✓ 끊김 없음</b> 이 표시됩니다.</li>
+    <li>닫힌 외곽이 필요한 CAM·금형 작업 전에는 끊긴 끝을 0 으로 만드는 것을 권장합니다.</li>
+  </ul>
+
+  <h2 id="s10"><span class="no">10</span>핀 구멍 배열</h2>
+  <p>핀 구멍이 규칙적으로 늘어선 커넥터는 배열로 한 번에 넣을 수 있습니다. 사이드바 [핀 구멍 배열 자동 추가] 를 펼칩니다.</p>
+  <ol class="steps">
+    <li>[배열 (행 X 열)] 에 예: <b>2 X 6</b> 을 입력합니다.</li>
+    <li>[인식값] 을 누르면 이미 인식된 핀에서 폭·높이·피치·세로 위치를 채워 줍니다. 직접 입력해도 됩니다.</li>
+    <li>필요하면 원본 도구 [핀 영역] 으로 핀이 들어갈 빈 영역을 드래그해 세로 위치를 정합니다.</li>
+    <li>[적용] 을 누르면 커넥터 외곽 폭의 <b>가운데</b>에 맞춰 사각형이 놓입니다. [지우기] 로 배열만 없앨 수 있습니다.</li>
+  </ol>
+  <p>단위는 [출력 크기] 에 실제 폭을 넣었으면 mm, 아니면 px 입니다.</p>
+
+  <h2 id="s11"><span class="no">11</span>출력 크기와 DXF 저장</h2>
+  <ul>
+    <li>[도면 실제 폭 (mm)] 을 비워 두면 1 px = 1 mm 로 저장됩니다.</li>
+    <li>실제 폭을 넣으면 도형 전체의 가로 폭이 그 값이 되도록 배율이 정해지고, 아래에 도면 크기가 mm 로 표시됩니다.</li>
+    <li>[DXF 다운로드] 를 누르면 <b>원본파일이름.dxf</b> 로 저장됩니다. 레이어 OUTLINE, 색 ByLayer, 핀 구멍은 닫힌 POLYLINE 입니다.</li>
+  </ul>
+
+  <h2 id="s12"><span class="no">12</span>화면 모드</h2>
+  <p>머리 오른쪽의 세 버튼으로 고릅니다. 선택은 이 브라우저에 기억되어 다음에 열 때도 유지됩니다.</p>
+  <table>
+    <tr><th>모드</th><th>특징 · 권장 환경</th></tr>
+    <tr><td>☾ 다크</td><td>기본값. 어두운 사무실·장시간 작업. DXF 미리보기는 CAD 처럼 검은 바탕에 흰 선.</td></tr>
+    <tr><td>◐ 미디엄</td><td>회색 톤. 다크는 너무 어둡고 라이트는 눈부실 때.</td></tr>
+    <tr><td>☀ 라이트</td><td>밝은 사무실·발표·화면 캡처용. DXF 미리보기도 흰 바탕에 검은 선.</td></tr>
+  </table>
+
+  <h2 id="s13"><span class="no">13</span>단축키</h2>
+  <table>
+    <tr><th>키</th><th>기능</th><th>키</th><th>기능</th></tr>
+    <tr><td><kbd>V</kbd></td><td>이동</td><td><kbd>D</kbd></td><td>CAD 선</td></tr>
+    <tr><td><kbd>E</kbd></td><td>영역 지우기</td><td><kbd>O</kbd></td><td>원</td></tr>
+    <tr><td><kbd>B</kbd></td><td>지우개</td><td><kbd>A</kbd></td><td>호</td></tr>
+    <tr><td><kbd>L</kbd></td><td>선 그리기 (원본)</td><td><kbd>T</kbd></td><td>트림</td></tr>
+    <tr><td><kbd>P</kbd></td><td>핀 구멍</td><td><kbd>F</kbd></td><td>라운드</td></tr>
+    <tr><td><kbd>G</kbd></td><td>핀 영역</td><td><kbd>J</kbd></td><td>잇기</td></tr>
+    <tr><td><kbd>C</kbd></td><td>자르기</td><td><kbd>X</kbd> <kbd>Del</kbd></td><td>삭제</td></tr>
+    <tr><td><kbd>R</kbd></td><td>오른쪽 90° 회전</td><td><kbd>N</kbd></td><td>끝점 표시 켜기/끄기</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>되돌리기</td><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>다시</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>이미지 붙여넣기</td><td><kbd>Esc</kbd></td><td>취소 / 이동 도구로</td></tr>
+  </table>
+  <p>입력칸에 글자를 쓰는 중에는 단축키가 동작하지 않습니다.</p>
+
+  <h2 id="s14"><span class="no">14</span>문제 해결</h2>
+  <p>고장 신고 전에 아래를 확인하세요.</p>
+  <table>
+    <tr><th>증상</th><th>원인</th><th>조치</th></tr>
+    <tr><td>[DXF 다운로드] 가 눌리지 않음</td><td>아직 변환 전이거나 변환 중</td><td>파일을 불러오고 "변환 중…" 표시가 사라질 때까지 기다립니다.</td></tr>
+    <tr><td>선이 군데군데 끊김</td><td>원본 선이 흐리거나 얇음</td><td>[끊긴 선 잇기] 를 20–40 px 로 올리거나 [임계값] 을 올립니다. 남은 곳은 CAD [잇기].</td></tr>
+    <tr><td>엉뚱한 곳이 이어짐</td><td>잇기 거리가 너무 큼</td><td>[끊긴 선 잇기] 를 낮추고 CAD [삭제] 로 지웁니다.</td></tr>
+    <tr><td>선이 두 줄로 나옴</td><td>굵은 선의 양쪽 가장자리를 따로 인식</td><td>[겹친 선 병합 간격] 을 2–3 px 로 올립니다.</td></tr>
+    <tr><td>글자·번호가 남음</td><td>글자가 선에 붙어 있거나 큼</td><td>[영역 지우기] 로 드래그해 지웁니다.</td></tr>
+    <tr><td>필요한 선까지 지워짐</td><td>지시선·글자로 잘못 판단</td><td>[지시선 · 원문자 제거] 또는 [글자 제거] 를 끄고 남는 것만 손으로 지웁니다.</td></tr>
+    <tr><td>핀 구멍이 사각형으로 안 잡힘</td><td>구멍 모서리가 열려 있음</td><td>[핀 구멍] 도구로 드래그하거나 [핀 구멍 배열] 로 넣습니다.</td></tr>
+    <tr><td>원본에 없는 사각형이 생김</td><td>테두리선이 사각형으로 인식됨</td><td>CAD [삭제] 로 지우거나 [사각형 인식] 을 끕니다.</td></tr>
+    <tr><td>둥근 모서리가 각짐</td><td>호 변환 꺼짐 또는 허용오차 큼</td><td>[곡선을 호로 변환] 을 켜고 [단순화 허용오차] 를 낮춥니다.</td></tr>
+    <tr><td>PDF 에서 벡터 모드를 고를 수 없음</td><td>스캔 PDF (선 정보 없음)</td><td>이미지로 인식 모드를 사용합니다.</td></tr>
+    <tr><td>PDF 에 테두리·표가 같이 나옴</td><td>벡터 모드는 PDF 의 모든 선을 가져옴</td><td>[영역 지우기] 로 필요 없는 부분을 드래그합니다.</td></tr>
+    <tr><td>CAD 에서 크기가 다름</td><td>실제 폭 미입력 (1 px = 1 mm)</td><td>[출력 크기] 에 도면의 실제 폭(mm)을 넣고 다시 저장합니다.</td></tr>
+    <tr><td>붙여넣기가 안 됨</td><td>브라우저가 클립보드 접근을 막음</td><td>미리보기를 한 번 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>V</kbd> 를 누르거나, 이미지를 파일로 저장해 엽니다.</td></tr>
+    <tr><td>화면이 너무 어둡거나 밝음</td><td>화면 모드</td><td>머리 오른쪽에서 미디엄 또는 라이트를 고릅니다.</td></tr>
+  </table>
+
+  <h2 id="s15"><span class="no">15</span>제품 사양</h2>
+  <table>
+    <tr><th>항목</th><th>사양</th></tr>
+    <tr><td>입력 형식</td><td>이미지(PNG, JPG, BMP, WEBP, GIF 등 브라우저가 여는 형식), PDF(벡터·스캔), 클립보드</td></tr>
+    <tr><td>출력 형식</td><td>DXF (ASCII, AutoCAD R12 호환 엔티티)</td></tr>
+    <tr><td>출력 도형</td><td>LINE, ARC, CIRCLE, 닫힌 POLYLINE(사각형)</td></tr>
+    <tr><td>레이어 · 색</td><td>OUTLINE 1개 · ByLayer</td></tr>
+    <tr><td>단위</td><td>mm (실제 폭 미입력 시 1 px = 1 mm)</td></tr>
+    <tr><td>처리 방식</td><td>브라우저 내부 처리 (Web Worker), 서버 전송 없음</td></tr>
+    <tr><td>처리 해상도</td><td>긴 변 약 1800 px 기준으로 자동 확대 (최대 4배)</td></tr>
+    <tr><td>PDF 엔진</td><td>pdf.js 4.10 (사이트에 함께 들어 있음, Apache-2.0)</td></tr>
+    <tr><td>보안</td><td>CSP 로 외부 요청 차단, Referrer 미전송</td></tr>
+    <tr><td>화면 모드</td><td>다크 · 미디엄 · 라이트</td></tr>
+  </table>
+
+  <h2 id="s16"><span class="no">16</span>용어 설명</h2>
+  <table>
+    <tr><th>용어</th><th>뜻</th></tr>
+    <tr><td>DXF</td><td>AutoCAD 등 대부분의 CAD 가 읽는 도면 교환 파일 형식</td></tr>
+    <tr><td>벡터</td><td>점·선 좌표로 된 도형 정보. 확대해도 깨지지 않습니다.</td></tr>
+    <tr><td>임계값</td><td>밝기 기준. 이보다 어두우면 선, 밝으면 바탕으로 봅니다.</td></tr>
+    <tr><td>원문자 · 지시선</td><td>①② 같은 번호 원과 거기서 도면을 가리키는 선</td></tr>
+    <tr><td>끝점 · 끊긴 끝</td><td>선·호의 양 끝 / 다른 도형과 이어지지 않은 끝</td></tr>
+    <tr><td>피치</td><td>이웃한 핀 중심 사이의 거리</td></tr>
+    <tr><td>트림</td><td>선을 다른 선과 만나는 점에서 잘라내기</td></tr>
+    <tr><td>라운드(필렛)</td><td>두 선이 만나는 모서리를 호로 둥글게 하기</td></tr>
+  </table>
+
+  <div class="foot2">IMG → DXF 변환기 · 이 설명서는 프로그램과 함께 제공되며 오프라인 인쇄가 가능합니다. 모든 처리는 브라우저 안에서만 이뤄집니다.</div>
+</article>
+</div>
+<script src="src/manual-page.js"></script>
+</body>
+</html>

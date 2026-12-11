@@ -134,11 +134,18 @@ for (const id of ['pdfModeVec', 'pdfModeRas']) $(id).addEventListener('change', 
   updateEditButtons(); updateModeUI(); run();
 });
 
-$('file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ''; });
-$('sample').addEventListener('click', async () => {
-  const r = await fetch('samples/connector.png');
-  loadBlob(await r.blob(), 'connector.png');
-});
+for (const id of ['file', 'file2']) $(id).addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadFile(f); e.target.value = ''; });
+$('paste2').addEventListener('click', () => $('pasteBtn').click());
+
+// ───────── 화면 모드 (다크/미디엄/라이트) ─────────
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function syncThemeSeg() {
+  const t = document.documentElement.dataset.theme;
+  document.querySelectorAll('#themeSeg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === t)));
+}
+document.querySelectorAll('#themeSeg button').forEach((b) => b.addEventListener('click', () => window.setAppTheme(b.dataset.theme)));
+window.addEventListener('themechange', () => { syncThemeSeg(); draw(); });
+syncThemeSeg();
 window.addEventListener('paste', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   const items = e.clipboardData ? [...e.clipboardData.items] : [];
@@ -311,6 +318,7 @@ function updateStats() {
   const manual = r.rects.filter((q) => q.manual && !q.grid).length;
   const grid = r.rects.filter((q) => q.grid).length;
   const extra = [manual && `직접 ${manual}`, grid && `배열 ${grid}`].filter(Boolean).join(', ');
+  const nFree = freeEnds(r).length;
   const rows = [
     ['원본 크기', `${state.work.width} × ${state.work.height} px`],
     ['선 (LINE)', r.lines.length],
@@ -319,11 +327,16 @@ function updateStats() {
     ['핀 사각형', extra ? `${pins} (${extra})` : pins],
     ['기타 사각형', r.rects.length - pins],
     ['제거된 원문자', r.balloons.length],
-    ['끊긴 끝점', freeEnds(r).length],
+    ['끊긴 끝점', nFree],
     r.info.vector ? ['입력', 'PDF 벡터'] : ['선 두께 추정', r.info.stroke.toFixed(2) + ' px'],
     ['처리 시간', r.info.ms + ' ms'],
   ];
-  $('stats').innerHTML = rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join('');
+  $('stats').innerHTML = rows.map(([a, v]) => `<dt>${a}</dt><dd${a === '끊긴 끝점' && nFree ? ' class="warn"' : ''}>${v}</dd>`).join('');
+  // 미리보기 머리의 결과 요약 — 끊긴 끝이 있으면 경고 칩 (누르면 끝점 표시)
+  const parts = [[r.lines.length, '선'], [r.arcs.length, '호'], [r.circles.length, '원'], [pins, '핀']].filter(([n], i) => n || i < 2);
+  $('sumChip').innerHTML = parts.map(([n, t]) => `<b>${n}</b> ${t}`).join('<span class="dot"> · </span>') +
+    (nFree ? ` <button class="warnchip" id="freeChip" title="끊긴 끝점 표시 (N)"><svg class="ic"><use href="#i-warn"/></svg>끊긴 끝 ${nFree}</button>` : ' <span class="okchip" title="모든 선·호 끝이 이어져 있음">✓ 끊김 없음</span>');
+  if (nFree) $('freeChip').addEventListener('click', () => { if (!$('showNodes').checked) $('nodesBtn').click(); });
 }
 
 $('download').addEventListener('click', () => {
@@ -849,9 +862,9 @@ function draw() {
   if (!r) return;
   g.save();
   g.translate(v.tx, v.ty); g.scale(v.s, v.s);
-  if ($('ghost').checked) { g.globalAlpha = 0.18; g.filter = 'invert(1)'; g.drawImage(state.work, 0, 0); g.filter = 'none'; g.globalAlpha = 1; }
+  if ($('ghost').checked) { g.globalAlpha = 0.18; if (cssVar('--ghost-invert') === '1') g.filter = 'invert(1)'; g.drawImage(state.work, 0, 0); g.filter = 'none'; g.globalAlpha = 1; }
   g.lineWidth = 1.4 / v.s; g.lineCap = 'round';
-  g.strokeStyle = '#e9eef4';
+  g.strokeStyle = cssVar('--cad-line') || '#e9eef4';
   g.beginPath();
   for (const l of r.lines) { g.moveTo(l.x1, l.y1); g.lineTo(l.x2, l.y2); }
   for (const a of r.arcs) { g.moveTo(a.cx + a.r * Math.cos(a.a0), a.cy + a.r * Math.sin(a.a0)); g.arc(a.cx, a.cy, a.r, a.a0, a.a0 + a.sweep, a.sweep < 0); }
@@ -917,7 +930,7 @@ function freeEnds(r) {
 }
 $('nodesBtn').addEventListener('click', () => { $('showNodes').checked = !$('showNodes').checked; syncNodesBtn(); draw(); });
 $('showNodes').addEventListener('change', syncNodesBtn);
-function syncNodesBtn() { $('nodesBtn').classList.toggle('on', $('showNodes').checked); }
+function syncNodesBtn() { const on = $('showNodes').checked; $('nodesBtn').classList.toggle('on', on); $('nodesBtn').setAttribute('aria-pressed', String(on)); }
 
 function toImage(cv, e) {
   const rc = cv.getBoundingClientRect(), v = state.view;
