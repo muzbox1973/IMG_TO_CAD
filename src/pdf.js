@@ -221,3 +221,45 @@ function tidy(g) {
   }
   return g;
 }
+
+// 확대 시 선명하게: 보이는 영역만 화면 해상도로 다시 그림
+// src = { page, s0(작업 이미지 1px 당 PDF 배율), ox, oy(작업 이미지가 페이지에서 시작하는 위치, px) }
+// 영역 (x0,y0)-(x1,y1) 은 작업 이미지 좌표, k = 작업 1px 당 화면 픽셀
+let hiTask = null;
+export async function renderRegion(src, x0, y0, x1, y1, k) {
+  if (hiTask) { try { hiTask.cancel(); } catch {} hiTask = null; }
+  const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
+  const vp = src.page.getViewport({ scale: src.s0 * k });
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  const task = src.page.render({ canvasContext: g, viewport: vp, intent: 'print', transform: [1, 0, 0, 1, -(src.ox + x0) * k, -(src.oy + y0) * k] });
+  hiTask = task;
+  try { await task.promise; } catch (e) { if (hiTask === task) hiTask = null; return null; }
+  if (hiTask === task) hiTask = null;
+  return c;
+}
+
+// PDF 글자 정보에서 영역 안 글자 읽기 (작업 이미지 좌표). 줄 단위로 묶어 반환
+export async function textInBox(src, x0, y0, x1, y1) {
+  const vp = src.page.getViewport({ scale: src.s0 });
+  const tc = await src.page.getTextContent();
+  const items = [];
+  for (const it of tc.items) {
+    if (!it.str || !it.str.trim()) continue;
+    const m = (await pdfjs()).Util.transform(vp.transform, it.transform);
+    const fh = Math.hypot(m[2], m[3]) || 10;
+    const x = m[4] - src.ox, y = m[5] - src.oy; // 글자 기준선 왼쪽
+    const wpx = (it.width || 0) * src.s0;
+    const cx = x + wpx / 2, cy = y - fh * 0.35;
+    if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) items.push({ x, y, fh, s: it.str });
+  }
+  items.sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines = [];
+  for (const it of items) {
+    const L = lines.find((l) => Math.abs(l.y - it.y) < it.fh * 0.5);
+    if (L) L.items.push(it); else lines.push({ y: it.y, items: [it] });
+  }
+  return lines.map((l) => l.items.sort((a, b) => a.x - b.x).map((i) => i.s).join(' ').replace(/\s+/g, ' ').trim()).join('\n');
+}

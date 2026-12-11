@@ -198,6 +198,29 @@ input[type=number]:hover, input[type=text]:hover { border-color: var(--line-stro
 .flow li b { font-size: 13px; }
 .flow li span { font-size: 12px; color: var(--muted); }
 
+/* 텍스트 인식 창 */
+.ocr {
+  position: absolute; right: 14px; top: 92px; z-index: 4; width: 360px; max-width: calc(100% - 28px); max-height: calc(100% - 110px);
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow: auto;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.35);
+}
+.ocr[hidden] { display: none; }
+.ocr-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ocr-head .ic { color: #f5c400; }
+.ocr-head .btn { margin-left: auto; padding: 4px; }
+.ocr-src { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--raised); color: var(--muted); }
+.ocr-src.pdf { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#ocrPrev { width: 100%; max-height: 140px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.ocr-bar { display: flex; gap: 6px; }
+.ocr-bar select { flex: 1; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.ocr-status { font-size: 12px; color: var(--muted); min-height: 16px; }
+.ocr-status .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.ocr-status .bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+#ocrText { min-height: 150px; resize: vertical; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 14px/1.5 "Malgun Gothic", "Segoe UI", sans-serif; }
+#ocrText:focus { outline: 2px solid var(--accent2); outline-offset: 0; }
+.ocr .btnrow { margin: 0; }
+@media (max-width: 900px) { .ocr { top: 8px; right: 8px; width: auto; left: 8px; } }
+
 /* 결과 도면 탭 (전체 도면 · 하우징 심벌 N) */
 .view-head.has-tabs { padding-left: 6px; align-items: stretch; }
 .view-head.has-tabs > .sum, .view-head.has-tabs > .check { align-self: center; }
@@ -248,7 +271,7 @@ input[type=number]:hover, input[type=text]:hover { border-color: var(--line-stro
   .tool { padding: 0 7px; }
 }
 
-.views[data-tool="erase"] canvas, .views[data-tool="line"] canvas, .views[data-tool="pin"] canvas, .views[data-tool="crop"] canvas, .views[data-tool="circle"] canvas, .views[data-tool="cline"] canvas, .views[data-tool="trim"] canvas, .views[data-tool="join"] canvas, .views[data-tool="delete"] canvas, .views[data-tool="area"] canvas, .views[data-tool="arc"] canvas, .views[data-tool="fillet"] canvas, .views[data-tool="symbol"] canvas { cursor: crosshair; }
+.views[data-tool="erase"] canvas, .views[data-tool="line"] canvas, .views[data-tool="pin"] canvas, .views[data-tool="crop"] canvas, .views[data-tool="circle"] canvas, .views[data-tool="cline"] canvas, .views[data-tool="trim"] canvas, .views[data-tool="join"] canvas, .views[data-tool="delete"] canvas, .views[data-tool="area"] canvas, .views[data-tool="arc"] canvas, .views[data-tool="fillet"] canvas, .views[data-tool="symbol"] canvas, .views[data-tool="ocr"] canvas { cursor: crosshair; }
 .views[data-tool="brush"] canvas { cursor: none; }
 .views.pinmode canvas { cursor: crosshair; }
 

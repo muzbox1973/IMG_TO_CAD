@@ -43,6 +43,8 @@
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
     <symbol id="i-symbol" viewBox="0 0 24 24"><path d="M3 9h4V6h10v3h4v10H3z"/><path d="M7 13h3v3H7zM14 13h3v3h-3z"/><path d="M1.5 3.5h4M1.5 3.5v4M22.5 3.5h-4M22.5 3.5v4" opacity=".6"/></symbol>
     <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 15.5h17M14 15.5v4"/></symbol>
+    <symbol id="i-ocr" viewBox="0 0 24 24"><path d="M3.5 8V4.5H7M17 4.5h3.5V8M20.5 16v3.5H17M7 19.5H3.5V16"/><path d="M8 8.5h8M12 8.5v7.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
   </defs>
@@ -177,6 +179,7 @@
         </div>
         <div class="tgrp">
           <button class="tool" data-tool="symbol" title="하우징 심벌 (S): 심벌로 쓸 영역을 드래그 → 오른쪽 새 탭에서 심벌만 따로 편집·저장"><svg class="ic"><use href="#i-symbol"/></svg><span class="lbl">하우징 심벌</span></button>
+          <button class="tool" data-tool="ocr" title="텍스트 인식 (K): 글자 영역을 드래그 → 텍스트 편집창에 글자를 띄움 (PDF 는 글자 정보, 이미지는 OCR)"><svg class="ic"><use href="#i-ocr"/></svg><span class="lbl">텍스트 인식</span></button>
         </div>
       </div>
       <div class="stage">
@@ -243,6 +246,28 @@
       </div>
     </div>
     <div class="busy" id="busy" hidden>변환 중…</div>
+    <aside class="ocr" id="ocrDlg" hidden aria-label="텍스트 인식">
+      <div class="ocr-head">
+        <svg class="ic"><use href="#i-ocr"/></svg><b>텍스트 인식</b>
+        <span class="ocr-src" id="ocrSrc"></span>
+        <button class="btn icon ghost" id="ocrClose" title="닫기 (Esc)"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <canvas id="ocrPrev"></canvas>
+      <div class="ocr-bar">
+        <select id="ocrLang" title="인식 언어">
+          <option value="kor+eng">한국어 + 영어</option>
+          <option value="eng">영어·숫자만</option>
+          <option value="kor">한국어만</option>
+        </select>
+        <button class="btn sm" id="ocrRun" title="이 영역을 OCR 로 다시 인식">다시 인식</button>
+      </div>
+      <div class="ocr-status" id="ocrStatus"></div>
+      <textarea id="ocrText" spellcheck="false" placeholder="인식된 글자가 여기에 나타납니다. 직접 고칠 수 있습니다."></textarea>
+      <div class="btnrow">
+        <button class="btn sm" id="ocrCopy"><svg class="ic"><use href="#i-copy"/></svg>복사</button>
+        <button class="btn sm" id="ocrSave"><svg class="ic"><use href="#i-download"/></svg>TXT 저장</button>
+      </div>
+    </aside>
   </section>
 </main>
 <footer class="foot" id="foot"></footer>

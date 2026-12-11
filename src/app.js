@@ -1,7 +1,7 @@
 import { toDXF } from './dxf.js';
 import { darknessOf, snapRect, applyEdits, rectAt, transformEdits, guessGrid, outlineBounds, nearestLine, fillet, arc3 } from './manual.js';
 import { pick, arcEnds, rectEdges, rectTarget } from './cad.js';
-import { openPdf, isPdf, renderPage, extractVectors } from './pdf.js';
+import { openPdf, isPdf, renderPage, extractVectors, renderRegion, textInBox } from './pdf.js';
 
 const $ = (id) => document.getElementById(id);
 const cvSrc = $('cvSrc'), cvDst = $('cvDst');
@@ -59,7 +59,7 @@ function loadCanvas(c, name) {
   run();
 }
 function loadBlob(blob, name) {
-  state.pdf = null; state.vec = null; state.mode = 'raster';
+  state.pdf = null; state.vec = null; state.mode = 'raster'; state.pdfSrc = null;
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
@@ -104,6 +104,7 @@ async function showPdfPage(n) {
   // 처음 열 때만 자동 선택: 벡터가 충분하면 벡터, 아니면(스캔본) 이미지 인식
   if (P.auto) { state.mode = nVec >= 3 ? 'vector' : 'raster'; P.auto = false; }
   if (!state.vec) state.mode = 'raster';
+  state.pdfSrc = { page, s0: viewport.scale, ox: 0, oy: 0 }; // 확대 시 고해상도로 다시 그리는 데 사용
   loadCanvas(canvas, `${P.name}${P.n > 1 ? '_p' + P.page : ''}`);
   toast(state.mode === 'vector' ? `PDF 벡터 ${nVec}개 도형을 읽었습니다` : (nVec ? 'PDF 를 이미지로 인식합니다' : '벡터가 없는 PDF(스캔본) — 이미지로 인식합니다'));
 }
@@ -148,7 +149,7 @@ document.querySelectorAll('#themeSeg button').forEach((b) => b.addEventListener(
 window.addEventListener('themechange', () => { syncThemeSeg(); draw(); });
 syncThemeSeg();
 window.addEventListener('paste', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
   const items = e.clipboardData ? [...e.clipboardData.items] : [];
   const it = items.find((x) => x.type.startsWith('image/'));
   if (it) { e.preventDefault(); loadBlob(it.getAsFile(), 'pasted'); toast('클립보드 이미지를 불러왔습니다'); }
@@ -363,6 +364,7 @@ function snapshot(raster) {
 }
 // raster=true 이면 이미지 자체를 바꾸는 편집 (다시 변환 필요)
 function begin(raster) {
+  if (raster) state.pdfSrc = null; // 이미지를 고치면 PDF 와 달라지므로 고해상도 다시 그리기 중단
   state.undo.push(snapshot(raster));
   if (state.undo.length > 60) state.undo.shift();
   state.redo = [];
@@ -409,6 +411,7 @@ const HINTS = {
   line: '선 그리기 · 끊긴 선을 드래그로 이어 그립니다 (수평/수직 자동 맞춤) · Esc: 이동 도구',
   pin: '핀 구멍 · 드래그: 사각형 추가(벽 중심에 맞춤) · 클릭: 사각형 삭제 · Esc: 이동 도구',
   crop: '자르기 · 남길 영역을 드래그합니다 · Esc: 이동 도구',
+  ocr: '텍스트 인식 · 글자가 있는 영역을 드래그하면 오른쪽 위 창에 글자가 나타나고 고칠 수 있습니다 (PDF 는 글자 정보를 그대로, 이미지는 OCR) · Esc: 이동 도구',
   symbol: '하우징 심벌 · 심벌로 쓸 영역을 드래그하면 오른쪽에 새 탭이 열리고 그 부분만 따로 인식합니다. 심벌 탭에서 편집·DXF 저장 · Esc: 이동 도구',
   area: '핀 영역 · 핀을 넣을 빈 영역을 드래그하면 연한 파란 사각형으로 표시되고, 왼쪽 [핀 구멍 배열] 설정대로 그 높이(세로 가운데)에 외곽 폭 가운데 정렬로 놓입니다 · Esc: 이동 도구',
   circle: '원 · 중심에서 바깥으로 드래그하면 결과 도면에 원이 추가됩니다 (선 끝점에 자동 맞춤) · Esc: 이동 도구',
@@ -642,13 +645,14 @@ function clickJoin(p) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
   const key = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && !$('ocrDlg').hidden && state.tool !== 'ocr') { closeOcr(); return; }
   if (e.key === 'Escape') { state.draft = null; if (state.pick && state.pick.length) { state.pick = []; draw(); return; } setTool('pan'); return; }
-  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area', s: 'symbol', d: 'cline', t: 'trim', j: 'join', x: 'delete', delete: 'delete' };
+  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area', s: 'symbol', k: 'ocr', d: 'cline', t: 'trim', j: 'join', x: 'delete', delete: 'delete' };
   if (map[key]) setTool(map[key]);
   if (key === 'r' && state.mode !== 'vector') rotate(1);
   if (key === 'n') $('nodesBtn').click();
@@ -745,6 +749,11 @@ function prep(cv) {
 
 function drawOverlay(g, r, v) {
   const t = state.tool;
+  if (ocr.box && !$('ocrDlg').hidden && ocr.doc === activeDoc) {
+    const b = ocr.box;
+    g.strokeStyle = '#f5c400'; g.lineWidth = 2 / v.s; g.setLineDash([6 / v.s, 4 / v.s]);
+    g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); g.setLineDash([]);
+  }
   if (activeDoc === docs[0]) {
     g.font = `${12 / v.s}px "Segoe UI", sans-serif`;
     for (const d of docs) if (d.box) {
@@ -779,7 +788,7 @@ function drawOverlay(g, r, v) {
       g.beginPath(); g.moveTo(d.a[0], d.a[1]); g.lineTo(b[0], b[1]); g.stroke();
     } else {
       const q = normBox(d.a, d.b);
-      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'], area: ['rgba(76,195,255,.16)', '#4cc3ff'], symbol: ['rgba(167,139,250,.14)', '#a78bfa'] }[d.kind];
+      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'], area: ['rgba(76,195,255,.16)', '#4cc3ff'], symbol: ['rgba(167,139,250,.14)', '#a78bfa'], ocr: ['rgba(245,196,0,.14)', '#f5c400'] }[d.kind];
       if (d.kind === 'crop') {
         // 잘려나갈 바깥을 어둡게
         g.fillStyle = 'rgba(0,0,0,.45)';
@@ -863,6 +872,7 @@ function drawOverlay(g, r, v) {
 
 function draw() {
   if (!state.work) return;
+  queueHires();
   if (!state.view) fitView();
   const v = state.view;
   const r = state.res ? final() : null;
@@ -872,6 +882,8 @@ function draw() {
   g.translate(v.tx, v.ty); g.scale(v.s, v.s);
   g.imageSmoothingEnabled = v.s < 2;
   g.drawImage(state.work, 0, 0);
+  const HR = state.hires;
+  if (HR && state.pdfSrc && HR.src === state.pdfSrc) g.drawImage(HR.c, HR.x0, HR.y0, HR.x1 - HR.x0, HR.y1 - HR.y0);
   if (r && $('showRemoved').checked && state.removedCanvas && Math.abs(r.width - state.work.width) < 1) {
     g.globalAlpha = 0.85;
     g.drawImage(state.removedCanvas, 0, 0, r.width, r.height);
@@ -1018,6 +1030,7 @@ for (const cv of [cvSrc, cvDst]) {
       else if (t === 'line') drawLine(d.a, p);
       else if (t === 'crop') cropBox(d.a, p);
       else if (t === 'symbol') createSymbol(d.a, p);
+      else if (t === 'ocr') openOcr(d.a, p);
       else if (t === 'area') setArea(d.a, p);
     }
     draw();
@@ -1030,7 +1043,7 @@ updateEditButtons();
 
 // ───────── 결과 도면 탭 (전체 도면 · 하우징 심벌) ─────────
 // 탭마다 원본·결과·편집 이력·보기를 따로 가짐. 바꿀 때 state 의 해당 값들을 통째로 교체
-const DOC_KEYS = ['pdf', 'vec', 'mode', 'original', 'work', 'name', 'res', 'removedCanvas', 'view', 'dark', 'edits', 'undo', 'redo', 'gridGuessed', 'gridPx', 'dirty'];
+const DOC_KEYS = ['pdfSrc', 'pdf', 'vec', 'mode', 'original', 'work', 'name', 'res', 'removedCanvas', 'view', 'dark', 'edits', 'undo', 'redo', 'gridGuessed', 'gridPx', 'dirty'];
 let docs = [], activeDoc = null, symSeq = 0;
 function resetDocs() {
   docs = [{ id: 0, title: '전체 도면', data: null }];
@@ -1132,6 +1145,7 @@ function createSymbol(a, b) {
   const d = {
     id: n, title: `하우징 심벌 ${n}`, box: { x0, y0, x1, y1 }, realWidth: '',
     data: {
+      pdfSrc: vec && state.pdfSrc ? { ...state.pdfSrc, ox: state.pdfSrc.ox + x0, oy: state.pdfSrc.oy + y0 } : null,
       pdf: null, vec, mode: vec ? 'vector' : 'raster', original: crop, work: cloneCanvas(crop),
       name: `${state.name}_symbol${n}`, res: null, removedCanvas: null, view: null, dark: null,
       edits: newEdits(), undo: [], redo: [], gridGuessed: false, gridPx: null, dirty: true,
@@ -1145,3 +1159,146 @@ function createSymbol(a, b) {
 resetDocs();
 
 $('openGrid').addEventListener('click', () => { const d = $('gridSec'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+
+// ───────── PDF 확대 시 고해상도 다시 그리기 ─────────
+// 확대·이동이 멈추면(0.18초) 보이는 영역만 화면 해상도로 PDF 를 다시 그려 원본 위에 덮음
+let hiT = 0, hiBusy = false;
+function queueHires() {
+  clearTimeout(hiT);
+  if (!state.pdfSrc) return;
+  hiT = setTimeout(updateHires, 180);
+}
+async function updateHires() {
+  const src = state.pdfSrc, v = state.view, W = state.work;
+  if (!src || !v || !W) return;
+  const dpr = window.devicePixelRatio || 1;
+  let k = v.s * dpr;
+  if (k <= 1.1) { if (state.hires) { state.hires = null; draw(); } return; }
+  const cw = cvSrc.clientWidth, ch = cvSrc.clientHeight;
+  const pad = 0.15 * Math.max(cw, ch) / v.s;
+  const x0 = Math.max(0, -v.tx / v.s - pad), y0 = Math.max(0, -v.ty / v.s - pad);
+  const x1 = Math.min(W.width, (cw - v.tx) / v.s + pad), y1 = Math.min(W.height, (ch - v.ty) / v.s + pad);
+  if (x1 <= x0 || y1 <= y0) return;
+  k = Math.min(k, Math.sqrt(16e6 / ((x1 - x0) * (y1 - y0)))); // 메모리 보호 (최대 약 1600만 화소)
+  const H = state.hires;
+  if (H && H.src === src && Math.abs(H.k - k) / k < 0.05 && H.x0 <= x0 + 0.5 && H.y0 <= y0 + 0.5 && H.x1 >= x1 - 0.5 && H.y1 >= y1 - 0.5) return;
+  if (hiBusy) { hiT = setTimeout(updateHires, 120); return; }
+  hiBusy = true;
+  try {
+    const c = await renderRegion(src, x0, y0, x1, y1, k);
+    if (c && state.pdfSrc === src) { state.hires = { c, src, k, x0, y0, x1, y1 }; draw(); }
+  } finally { hiBusy = false; }
+}
+
+// ───────── 텍스트 인식 (PDF 글자 정보 / OCR) ─────────
+const ocr = { box: null, doc: null, worker: null, langs: '', busy: false };
+const vendorUrl = (p) => new URL('../vendor/tesseract/' + p, import.meta.url).href;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = vendorUrl('tesseract.min.js');
+    sc.onload = () => res(window.Tesseract); sc.onerror = () => rej(new Error('OCR 엔진을 불러오지 못했습니다'));
+    document.head.appendChild(sc);
+  });
+}
+function ocrStatus(msg, pct) {
+  $('ocrStatus').innerHTML = msg + (pct != null ? `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>` : '');
+}
+async function getWorker(langs) {
+  if (ocr.worker && ocr.langs === langs) return ocr.worker;
+  if (ocr.worker) { try { await ocr.worker.terminate(); } catch {} ocr.worker = null; }
+  const T = await loadTesseract();
+  const LABEL = { 'loading tesseract core': 'OCR 엔진 준비', 'initializing tesseract': 'OCR 엔진 준비', 'loading language traineddata': '언어 데이터 읽는 중', 'initializing api': '준비 중', 'recognizing text': '글자 인식 중' };
+  ocr.worker = await T.createWorker(langs, 1, {
+    workerPath: vendorUrl('worker.min.js'), corePath: vendorUrl('core'), langPath: vendorUrl('lang'),
+    workerBlobURL: false, gzip: true,
+    logger: (m) => { if (ocr.busy) ocrStatus((LABEL[m.status] || m.status) + '…', m.progress); },
+  });
+  ocr.langs = langs;
+  return ocr.worker;
+}
+// OCR 용 이미지: PDF 면 그 영역을 고해상도로, 아니면 작업 이미지를 확대해 잘라냄 (가장자리 여백 포함)
+async function ocrImage(b) {
+  const w = b.x1 - b.x0, h = b.y1 - b.y0;
+  let k = Math.max(2, Math.min(6, 2400 / Math.max(w, h)));
+  let src = null;
+  if (state.pdfSrc) src = await renderRegion(state.pdfSrc, b.x0, b.y0, b.x1, b.y1, k);
+  if (!src) {
+    k = Math.max(1, Math.min(4, 2000 / Math.max(w, h)));
+    src = document.createElement('canvas');
+    src.width = Math.round(w * k); src.height = Math.round(h * k);
+    const g = src.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(state.work, b.x0, b.y0, w, h, 0, 0, src.width, src.height);
+  }
+  const pad = 16, c = document.createElement('canvas');
+  c.width = src.width + 2 * pad; c.height = src.height + 2 * pad;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, pad, pad);
+  return c;
+}
+function showPreview(c) {
+  const p = $('ocrPrev');
+  p.width = c.width; p.height = c.height;
+  p.getContext('2d').drawImage(c, 0, 0);
+}
+async function runOcr() {
+  if (!ocr.box || ocr.busy) return;
+  ocr.busy = true;
+  $('ocrRun').disabled = true;
+  $('ocrSrc').textContent = 'OCR'; $('ocrSrc').className = 'ocr-src';
+  try {
+    ocrStatus('OCR 준비 중…', 0);
+    const img = await ocrImage(ocr.box);
+    showPreview(img);
+    const wk = await getWorker($('ocrLang').value);
+    await wk.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+    const { data } = await wk.recognize(img);
+    const text = data.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    $('ocrText').value = text;
+    ocrStatus(text ? `OCR 완료 · 신뢰도 ${Math.round(data.confidence)}% — 틀린 글자는 직접 고치세요` : '글자를 찾지 못했습니다. 영역을 글자에 더 맞추거나 언어를 바꿔 보세요');
+  } catch (err) {
+    console.error(err);
+    ocrStatus('OCR 실패: ' + err.message);
+  } finally { ocr.busy = false; $('ocrRun').disabled = false; }
+}
+async function openOcr(a, b) {
+  const r = normBox(a, b);
+  const box = { x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(state.work.width, r.x1), y1: Math.min(state.work.height, r.y1) };
+  if (box.x1 - box.x0 < 4 || box.y1 - box.y0 < 4) { toast('영역이 너무 작습니다'); return; }
+  ocr.box = box; ocr.doc = activeDoc;
+  $('ocrDlg').hidden = false;
+  $('ocrText').value = '';
+  draw();
+  // PDF 에 글자 정보가 있으면 그대로 (정확) — 없으면 OCR
+  if (state.pdfSrc) {
+    try {
+      const t = await textInBox(state.pdfSrc, box.x0, box.y0, box.x1, box.y1);
+      if (t) {
+        showPreview(await ocrImage(box));
+        $('ocrText').value = t;
+        $('ocrSrc').textContent = 'PDF 글자 정보'; $('ocrSrc').className = 'ocr-src pdf';
+        ocrStatus('PDF 에 들어 있는 글자를 그대로 읽었습니다 (OCR 오차 없음). [다시 인식] 은 OCR 로 읽습니다');
+        return;
+      }
+    } catch (err) { console.warn('PDF 글자 읽기 실패', err); }
+  }
+  runOcr();
+}
+function closeOcr() { $('ocrDlg').hidden = true; ocr.box = null; draw(); }
+$('ocrClose').addEventListener('click', closeOcr);
+$('ocrRun').addEventListener('click', runOcr);
+$('ocrLang').addEventListener('change', () => { if (ocr.box) runOcr(); });
+$('ocrCopy').addEventListener('click', async () => {
+  const t = $('ocrText').value;
+  try { await navigator.clipboard.writeText(t); toast('글자를 복사했습니다'); }
+  catch { $('ocrText').select(); document.execCommand('copy'); toast('글자를 복사했습니다'); }
+});
+$('ocrSave').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('ocrText').value], { type: 'text/plain;charset=utf-8' }));
+  a.download = state.name + '_text.txt'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});

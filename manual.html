@@ -96,6 +96,7 @@
   <a href="#s7">7. 인식 설정</a>
   <a href="#s8">8. 원본 편집 도구</a>
   <a href="#s9">9. CAD 편집 도구</a>
+  <a class="sub" href="#s8-ocr">텍스트 인식 (OCR)</a>
   <a class="sub" href="#s9-nodes">끝점 표시와 끊긴 끝</a>
   <a class="sub" href="#s9-sym">하우징 심벌 탭</a>
   <a href="#s10">10. 핀 구멍 배열</a>
@@ -166,6 +167,7 @@
     <span class="co" style="left:63.5%;top:8.9%">14</span>
     <span class="co" style="left:49.4%;top:12.9%">15</span>
     <span class="co" style="left:31%;top:18.1%">16</span>
+    <span class="co" style="left:52.2%;top:16.4%">17</span>
   </div>
   <div class="figcap">그림 1. 전체 화면 (다크 모드, 도면을 불러와 [지우개] 도구를 고른 상태)</div>
   <table>
@@ -186,6 +188,7 @@
     <tr><td class="n">14</td><td>결과 탭</td><td>[전체 도면] 과 [심벌 N] 탭. [+ 심벌] 로 새 심벌 탭을 만듭니다. (9장 하우징 심벌 탭)</td></tr>
     <tr><td class="n">15</td><td>하우징 심벌 도구</td><td>원본에서 심벌로 쓸 영역을 드래그하면 오른쪽에 새 탭이 열립니다.</td></tr>
     <tr><td class="n">16</td><td>도구 옵션 막대</td><td>고른 도구에 딸린 설정(지우개 크기, 자동 맞춤, 라운드 반지름 등)이 캔버스 왼쪽 위에 나타납니다. 옵션이 없는 도구에서는 숨겨집니다.</td></tr>
+    <tr><td class="n">17</td><td>텍스트 인식 도구</td><td>글자 영역을 드래그하면 텍스트 편집창에 글자가 나타납니다. (8장 텍스트 인식)</td></tr>
   </table>
 
   <h2 id="s5"><span class="no">5</span>빠른 시작</h2>
@@ -244,11 +247,28 @@
     <tr><td>핀 구멍</td><td><kbd>P</kbd></td><td>드래그: 사각형 추가(벽 중심에 자동 맞춤) · 클릭: 사각형 삭제</td></tr>
     <tr><td>핀 영역</td><td><kbd>G</kbd></td><td>핀을 넣을 빈 영역을 드래그 → 핀 배열이 그 높이 가운데에 놓입니다. (10장)</td></tr>
     <tr><td>자르기</td><td><kbd>C</kbd></td><td>남길 영역을 드래그.</td></tr>
+    <tr><td>텍스트 인식</td><td><kbd>K</kbd></td><td>글자 영역을 드래그 → 오른쪽 위 창에 글자를 띄우고 고칠 수 있습니다. (아래 텍스트 인식)</td></tr>
     <tr><td>하우징 심벌</td><td><kbd>S</kbd></td><td>심벌로 쓸 영역을 드래그 → 오른쪽에 새 탭이 열리고 그 부분만 따로 인식합니다. (9장)</td></tr>
     <tr><td>회전</td><td><kbd>R</kbd></td><td>왼쪽/오른쪽 90° 회전. (<kbd>R</kbd> 은 오른쪽)</td></tr>
   </table>
   <p>지우개 · 선 그리기 · 핀 구멍 · 핀 영역 도구를 고르면 캔버스 왼쪽 위에 그 도구의 옵션 막대가 나타납니다 (지우개 크기, 수평/수직 자동 맞춤, 벽 중심 맞춤, 핀 배열 설정 열기).</p>
   <p>편집 기록은 [되돌리기] <kbd>Ctrl</kbd>+<kbd>Z</kbd>, [다시] <kbd>Ctrl</kbd>+<kbd>Y</kbd>, 모두 취소는 [원본으로] 입니다. 세 버튼 모두 머리(맨 위)에 있습니다.</p>
+
+  <h3 id="s8-ocr">텍스트 인식 (OCR)</h3>
+  <p>도면의 품번·주기·표 글자를 옮겨 적을 때 씁니다.</p>
+  <ol class="steps">
+    <li>원본 도구 모음의 [텍스트 인식] (<kbd>K</kbd>) 을 고릅니다.</li>
+    <li>글자가 있는 부분을 사각형으로 드래그합니다. 노란 점선 상자로 표시됩니다.</li>
+    <li>오른쪽 위에 <b>텍스트 인식</b> 창이 열리고 잘라낸 그림과 읽은 글자가 나타납니다. 글자는 바로 고칠 수 있습니다.</li>
+    <li>[복사] 로 클립보드에 넣거나 [TXT 저장] 으로 파일로 저장합니다. <kbd>Esc</kbd> 또는 × 로 닫습니다.</li>
+  </ol>
+  <table>
+    <tr><th>입력</th><th>읽는 방법</th></tr>
+    <tr><td>CAD 에서 내보낸 PDF</td><td>PDF 안의 <b>글자 정보를 그대로</b> 읽습니다 (표시: <b>PDF 글자 정보</b>). 오타가 생기지 않습니다. 필요하면 [다시 인식] 으로 OCR 을 쓸 수 있습니다.</td></tr>
+    <tr><td>이미지 · 스캔 PDF</td><td>OCR 로 읽습니다 (표시: <b>OCR</b>). 신뢰도(%)가 함께 표시됩니다. 언어는 한국어+영어 / 영어·숫자만 / 한국어만 중에서 고르고, 바꾸면 다시 인식합니다.</td></tr>
+  </table>
+  <div class="note"><b>OCR 요령</b>
+    영역을 글자에 딱 맞게 잡을수록 정확합니다. 품번·치수처럼 영문과 숫자뿐이면 [영어·숫자만] 이 더 정확합니다. 첫 인식 때는 OCR 엔진과 언어 데이터(약 9 MB)를 이 사이트에서 읽어 오느라 몇 초 걸립니다. 인식은 모두 브라우저 안에서 이뤄지며 글자나 그림이 외부로 전송되지 않습니다.</div>
 
   <h2 id="s9"><span class="no">9</span>CAD 편집 도구</h2>
   <p>DXF 미리보기 위 도구 모음입니다. 결과 도면을 직접 고치며, 고친 내용은 설정을 바꿔 다시 변환해도 유지됩니다.</p>
@@ -325,7 +345,7 @@
     <tr><td><kbd>P</kbd></td><td>핀 구멍</td><td><kbd>F</kbd></td><td>라운드</td></tr>
     <tr><td><kbd>G</kbd></td><td>핀 영역</td><td><kbd>J</kbd></td><td>잇기</td></tr>
     <tr><td><kbd>C</kbd></td><td>자르기</td><td><kbd>X</kbd> <kbd>Del</kbd></td><td>삭제</td></tr>
-    <tr><td><kbd>S</kbd></td><td>하우징 심벌 영역</td><td></td><td></td></tr>
+    <tr><td><kbd>S</kbd></td><td>하우징 심벌 영역</td><td><kbd>K</kbd></td><td>텍스트 인식 (OCR)</td></tr>
     <tr><td><kbd>R</kbd></td><td>오른쪽 90° 회전</td><td><kbd>N</kbd></td><td>끝점 표시 켜기/끄기</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>되돌리기</td><td><kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>다시</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>이미지 붙여넣기</td><td><kbd>Esc</kbd></td><td>취소 / 이동 도구로</td></tr>
@@ -345,6 +365,8 @@
     <tr><td>핀 구멍이 사각형으로 안 잡힘</td><td>구멍 모서리가 열려 있음</td><td>[핀 구멍] 도구로 드래그하거나 [핀 구멍 배열] 로 넣습니다.</td></tr>
     <tr><td>원본에 없는 사각형이 생김</td><td>테두리선이 사각형으로 인식됨</td><td>CAD [삭제] 로 지우거나 [사각형 인식] 을 끕니다.</td></tr>
     <tr><td>둥근 모서리가 각짐</td><td>호 변환 꺼짐 또는 허용오차 큼</td><td>[곡선을 호로 변환] 을 켜고 [단순화 허용오차] 를 낮춥니다.</td></tr>
+    <tr><td>PDF 를 확대하면 흐림</td><td>확대 직후 잠깐 이전 해상도로 보임</td><td>확대·이동을 멈추면 0.2초 안에 보이는 부분이 PDF 원본 해상도로 다시 그려집니다. 원본 이미지를 지우개 등으로 고친 뒤에는 고친 이미지를 그대로 보여주므로 다시 그리지 않습니다.</td></tr>
+    <tr><td>OCR 글자가 틀림</td><td>영역에 선·기호가 섞이거나 글자가 작음</td><td>글자만 들어가게 영역을 다시 잡고, 영문·숫자뿐이면 [영어·숫자만] 을 고릅니다. 남은 오타는 창에서 직접 고칩니다.</td></tr>
     <tr><td>PDF 에서 벡터 모드를 고를 수 없음</td><td>스캔 PDF (선 정보 없음)</td><td>이미지로 인식 모드를 사용합니다.</td></tr>
     <tr><td>PDF 에 테두리·표가 같이 나옴</td><td>벡터 모드는 PDF 의 모든 선을 가져옴</td><td>[영역 지우기] 로 필요 없는 부분을 드래그합니다.</td></tr>
     <tr><td>CAD 에서 크기가 다름</td><td>실제 폭 미입력 (1 px = 1 mm)</td><td>[내보내기] 의 도면 실제 폭(mm)을 넣고 다시 저장합니다.</td></tr>
@@ -365,6 +387,8 @@
     <tr><td>PDF 엔진</td><td>pdf.js 4.10 (사이트에 함께 들어 있음, Apache-2.0)</td></tr>
     <tr><td>보안</td><td>CSP 로 외부 요청 차단, Referrer 미전송</td></tr>
     <tr><td>화면 모드</td><td>다크 · 미디엄 · 라이트</td></tr>
+    <tr><td>PDF 표시</td><td>확대 시 보이는 영역을 화면 해상도로 다시 그림 (선명)</td></tr>
+    <tr><td>텍스트 인식</td><td>PDF 글자 정보 직접 추출 · OCR (Tesseract.js 5, 한국어·영어, Apache-2.0, 사이트에 함께 들어 있음)</td></tr>
     <tr><td>심벌 탭</td><td>하우징 심벌을 여러 개 만들어 탭별로 따로 편집·DXF 저장</td></tr>
   </table>
 
