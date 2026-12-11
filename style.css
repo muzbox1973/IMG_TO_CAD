@@ -2,7 +2,7 @@
    bg 바탕 · panel 사이드바/머리 · raised 버튼 · field 입력칸 · line 구분선 · hover 호버
    text 본문 · muted 보조 · accent 주 강조(민트) · accent-ink 강조 글자 · accent2 보조 강조(파랑)
    cad-bg / cad-line DXF 미리보기 바탕·선 · sel 선택된 도구(주황) · warn 경고 */
-:root, [data-theme="dark"] {
+:root, :root[data-theme="dark"] {
   --bg: #0d131a; --panel: #131c25; --chrome: #0f171f; --toolbar: #101820;
   --raised: #18232e; --field: #0d141b; --line: #22303d; --line-strong: #3a4c5d; --hover: #1d2a36;
   --text: #dbe4ec; --muted: #8796a5;
@@ -12,7 +12,7 @@
   --overlay: rgba(13, 19, 26, .97); --toast: #1f2c38; --toast-line: #36495b;
   color-scheme: dark;
 }
-[data-theme="medium"] {
+:root[data-theme="medium"] {
   --bg: #3a434e; --panel: #45505c; --chrome: #404a56; --toolbar: #424d59;
   --raised: #525e6c; --field: #353e48; --line: #5d6a78; --line-strong: #7a8896; --hover: #56626f;
   --text: #f3f6f9; --muted: #c6cfd8;
@@ -22,7 +22,7 @@
   --overlay: rgba(58, 67, 78, .97); --toast: #525e6c; --toast-line: #7a8896;
   color-scheme: dark;
 }
-[data-theme="light"] {
+:root[data-theme="light"] {
   --bg: #eef1f4; --panel: #ffffff; --chrome: #ffffff; --toolbar: #f7f9fb;
   --raised: #f4f6f8; --field: #ffffff; --line: #d6dce2; --line-strong: #aeb8c2; --hover: #e9edf1;
   --text: #1b2530; --muted: #5a6876;
