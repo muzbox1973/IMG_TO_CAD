@@ -1,4 +1,4 @@
-# ConnTrace — 커넥터 도면 DXF 변환기
+# PDF to CAD — 커넥터 도면 DXF 변환기
 
 커넥터 외형도 같은 흑백 도면 이미지(PNG/JPG)나 PDF 를 DXF 로 바꿔주는 웹앱입니다. 변환 전과 후를 나란히 미리볼 수 있습니다.
 
@@ -58,6 +58,13 @@
 - `src/manual.js`: 핀 구멍 직접 지정 (벽 중심 스냅, 자동 결과에 반영)
 - `src/worker.js`: 웹 워커 (UI 멈춤 방지)
 - `tools/`: 로컬 개발/검증용 스크립트 (배포 제외)
+
+## NAS 배포 (사내)
+- 주소: http://192.168.2.227/pdf (`/PDF` 는 `/pdf/` 로 이동)
+- 위치: 시놀로지 `/web/pdf` (Web Station 기본 서비스, PHP 불필요 — 정적 파일만)
+- 업로드 대상: `index.html` `manual.html` `style.css` `assets/` `docs/screen.png` `src/` `vendor/` + `/web/PDF/index.html`(이동 페이지)
+- 묶음 만들기: `python tools/build_nas.py` → `dist/pdf2cad_NAS_upload.zip` (zip 안 `pdf/`, `PDF/` 를 `/web` 에 압축 해제)
+- 외부 인터넷 없이 사내망만으로 동작 (pdf.js·Tesseract 모두 포함)
 
 ## 로컬 실행
 ```

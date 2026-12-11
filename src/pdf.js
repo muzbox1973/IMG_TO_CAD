@@ -3,8 +3,8 @@
 let lib = null;
 async function pdfjs() {
   if (lib) return lib;
-  lib = await import('../vendor/pdfjs/pdf.min.mjs');
-  lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  lib = await import('../vendor/pdfjs/pdf.min.js');
+  lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.js', import.meta.url).href;
   return lib;
 }
 

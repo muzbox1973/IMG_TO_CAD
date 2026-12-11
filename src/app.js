@@ -73,7 +73,7 @@ function loadBlob(blob, name) {
   img.onerror = () => alert('이미지를 읽을 수 없습니다.');
   img.src = url;
 }
-function loadFile(f) { if (isPdf(f)) loadPdf(f); else loadBlob(f, f.name); }
+function loadFile(f) { if (!$('ocrDlg').hidden) closeOcr(); if (isPdf(f)) loadPdf(f); else loadBlob(f, f.name); }
 
 // ───────── PDF ─────────
 // 벡터 모드: PDF 안의 선·곡선을 그대로 도형으로 (글자는 PDF 에서 별도라 자동 제외)

@@ -51,7 +51,9 @@ button, input, select { font: inherit; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--chrome);
 }
-.brand { font-weight: 700; letter-spacing: .04em; font-size: 18px; white-space: nowrap; }
+.brand { font-weight: 700; letter-spacing: .04em; font-size: 18px; white-space: nowrap; display: flex; align-items: center; }
+.brand .corp { height: 30px; width: auto; border-radius: 4px; margin-right: 14px; padding-right: 0; display: block; }
+.brand .corp + .logo { border-left: 1px solid var(--line-strong); padding-left: 14px; }
 .brand .logo { color: var(--accent-ink); margin-right: 6px; }
 .brand .arrow { color: var(--accent-ink); }
 .brand .sub { font-weight: 500; font-size: 12px; letter-spacing: 0; color: var(--muted); margin-left: 10px; }
@@ -310,6 +312,8 @@ input[type=number]:hover, input[type=text]:hover { border-color: var(--line-stro
 @media (max-width: 900px) {
   .top { padding: 8px 10px; }
   .brand .bt { display: none; }
+  .brand .corp { height: 24px; margin-right: 8px; }
+  .brand .corp + .logo { padding-left: 8px; }
   .actions { gap: 6px; }
   .top .btn.primary .lbl { display: none; }
   .hsep { display: none; }
