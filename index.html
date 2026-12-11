@@ -53,7 +53,12 @@
   <div class="actions">
     <label class="btn" title="이미지(PNG·JPG) 또는 PDF 열기"><input id="file" type="file" accept="image/*,application/pdf,.pdf" hidden /><svg class="ic"><use href="#i-open"/></svg><span class="lbl">이미지·PDF 열기</span></label>
     <button id="pasteBtn" class="btn" title="복사한 이미지를 붙여넣기 (Ctrl+V)"><svg class="ic"><use href="#i-paste"/></svg><span class="lbl">붙여넣기</span></button>
-    <button id="download" class="btn primary" disabled title="DXF 파일로 저장"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">DXF 다운로드</span></button>
+    <span class="hsep"></span>
+    <div class="hist" role="group" aria-label="편집 기록">
+      <button id="undoEdit" class="btn icon" disabled title="되돌리기 (Ctrl+Z) — 원본·CAD 편집 모두"><svg class="ic"><use href="#i-undo"/></svg></button>
+      <button id="redoEdit" class="btn icon" disabled title="다시 (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
+      <button id="resetEdits" class="btn ghost sm" disabled title="이 탭의 편집을 모두 취소하고 처음 상태로">원본으로</button>
+    </div>
     <span class="hsep"></span>
     <div class="seg" id="themeSeg" role="radiogroup" aria-label="화면 모드">
       <button data-theme="dark" role="radio" title="다크 모드"><svg class="ic"><use href="#i-moon"/></svg></button>
@@ -66,6 +71,7 @@
 
 <main class="layout">
   <aside class="panel">
+  <div class="panel-scroll">
     <details class="sec" id="pdfBox" hidden open>
       <summary>PDF</summary>
       <div class="btnrow pdfnav">
@@ -104,29 +110,8 @@
       <label class="check" title="살짝 기울거나 계단처럼 어긋난 선을 수평·수직으로 정렬"><input id="straighten" type="checkbox" checked /> 찌그러진 선 바로잡기</label>
     </details>
 
-    <details class="sec">
-      <summary>이미지 편집</summary>
-      <div class="hint">원본 위 도구 모음에서 도구를 고른 뒤 원본(또는 결과) 위를 드래그합니다. 편집하면 자동으로 다시 변환합니다.</div>
-      <label class="row" id="brushRow">
-        <span>지우개 크기 <em id="brushVal">12 px</em></span>
-        <input id="brushSize" type="range" min="2" max="80" step="1" value="12" />
-      </label>
-      <label class="check"><input id="snapEdit" type="checkbox" checked /> 핀 구멍: 벽 중심에 자동 맞춤</label>
-      <label class="check"><input id="snapLine" type="checkbox" checked /> 선 그리기: 수평/수직 자동 맞춤</label>
-      <label class="row">
-        <span>라운드 반지름 <em id="filletUnit">px</em></span>
-        <input id="filletR" type="number" min="0.01" step="any" value="10" />
-      </label>
-      <label class="check"><input id="snapPt" type="checkbox" checked /> 원·호: 선 끝점에 자동 맞춤</label>
-      <div class="btnrow">
-        <button id="undoEdit" class="btn sm" disabled title="Ctrl+Z"><svg class="ic"><use href="#i-undo"/></svg>되돌리기</button>
-        <button id="redoEdit" class="btn sm" disabled title="Ctrl+Y"><svg class="ic"><use href="#i-redo"/></svg>다시</button>
-        <button id="resetEdits" class="btn sm" disabled>원본으로</button>
-      </div>
-    </details>
-
-    <details class="sec">
-      <summary>핀 구멍 배열 자동 추가</summary>
+    <details class="sec" id="gridSec">
+      <summary>핀 구멍 배열</summary>
       <div class="hint">행 × 열을 입력하면 커넥터 외곽 폭의 <b>가운데</b>에 맞춰 사각형을 배치합니다. 단위 <b id="gridUnit">px</b></div>
       <label class="row">
         <span>배열 (행 X 열)</span>
@@ -147,20 +132,23 @@
       </div>
     </details>
 
-    <details class="sec">
-      <summary>출력 크기</summary>
-      <label class="row">
-        <span>도면 실제 폭 (mm)</span>
-        <input id="realWidth" type="number" min="0" step="0.1" placeholder="비우면 1px = 1mm" />
-      </label>
-      <div class="hint" id="scaleInfo">1 px = 1 mm</div>
-    </details>
+  </div>
 
-    <details class="sec" open>
-      <summary>결과 상세</summary>
+  <section class="export" aria-label="내보내기">
+    <div class="exp-head"><span>내보내기</span><span class="exp-tab" id="expTab">전체 도면</span></div>
+    <div class="exp-warn" id="expWarn" hidden></div>
+    <label class="row tight">
+      <span>도면 실제 폭 (mm)</span>
+      <input id="realWidth" type="number" min="0" step="0.1" placeholder="비우면 1 px = 1 mm" />
+    </label>
+    <div class="hint" id="scaleInfo">1 px = 1 mm</div>
+    <button id="download" class="btn primary big" disabled title="지금 보고 있는 탭을 DXF 파일로 저장"><svg class="ic"><use href="#i-download"/></svg>DXF 다운로드</button>
+    <details class="more">
+      <summary>상세 수치</summary>
       <dl class="stats" id="stats"><dt>상태</dt><dd>이미지를 열어주세요</dd></dl>
       <div class="hint">모든 도형은 레이어 <b>OUTLINE</b> 하나, 색상 하나(ByLayer)로 저장됩니다.</div>
     </details>
+  </section>
   </aside>
 
   <section class="views" id="views">
@@ -191,7 +179,15 @@
           <button class="tool" data-tool="symbol" title="하우징 심벌 (S): 심벌로 쓸 영역을 드래그 → 오른쪽 새 탭에서 심벌만 따로 편집·저장"><svg class="ic"><use href="#i-symbol"/></svg><span class="lbl">하우징 심벌</span></button>
         </div>
       </div>
-      <canvas id="cvSrc"></canvas>
+      <div class="stage">
+        <canvas id="cvSrc"></canvas>
+        <div class="optbar" id="optSrc" hidden>
+          <label class="opt" data-for="brush" id="brushRow"><span>지우개 크기</span><input id="brushSize" type="range" min="2" max="80" step="1" value="12" /><em id="brushVal">12 px</em></label>
+          <label class="opt" data-for="pin"><input id="snapEdit" type="checkbox" checked /> 벽 중심에 자동 맞춤</label>
+          <label class="opt" data-for="line"><input id="snapLine" type="checkbox" checked /> 수평/수직 자동 맞춤</label>
+          <span class="opt" data-for="area">빈 영역을 드래그 → <button class="btn sm" id="openGrid">핀 배열 설정 열기</button></span>
+        </div>
+      </div>
     </div>
     <div class="view dark">
       <div class="view-head has-tabs">
@@ -216,15 +212,17 @@
           <button class="tool" data-tool="delete" title="삭제 (X): 지울 개체 클릭"><svg class="ic"><use href="#i-delete"/></svg><span class="lbl">삭제</span></button>
         </div>
         <div class="tgrp">
-          <button class="tool act" id="cadUndo" title="되돌리기 (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
-          <button class="tool act" id="cadRedo" title="다시 (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
-        </div>
-        <div class="tgrp">
           <button class="tool tog" id="nodesBtn" title="끝점 표시 (N): 선·호 끝점을 점으로, 끊긴 끝점은 빨간 원으로 표시" aria-pressed="false"><svg class="ic"><use href="#i-nodes"/></svg><span class="lbl">끝점</span></button>
         </div>
       </div>
-      <canvas id="cvDst"></canvas>
-      <div class="sum" id="sumChip" aria-live="polite"></div>
+      <div class="stage">
+        <canvas id="cvDst"></canvas>
+        <div class="optbar" id="optDst" hidden>
+          <label class="opt" data-for="fillet"><span>라운드 반지름</span><input id="filletR" type="number" min="0.01" step="any" value="10" /><em id="filletUnit">px</em></label>
+          <label class="opt" data-for="circle arc cline"><input id="snapPt" type="checkbox" checked /> 선 끝점에 자동 맞춤</label>
+        </div>
+        <div class="sum" id="sumChip" aria-live="polite"></div>
+      </div>
     </div>
     <div class="drop" id="drop">
       <div class="drop-box">
@@ -235,6 +233,12 @@
           <label class="btn primary"><input id="file2" type="file" accept="image/*,application/pdf,.pdf" hidden /><svg class="ic"><use href="#i-open"/></svg>파일 열기</label>
           <button class="btn" id="paste2"><svg class="ic"><use href="#i-paste"/></svg>붙여넣기</button>
         </div>
+        <ol class="flow">
+          <li><b>열기</b><span>이미지 · PDF · 캡처</span></li>
+          <li><b>인식 확인</b><span>왼쪽 설정으로 조정</span></li>
+          <li><b>정리</b><span>원본 도구 · CAD 도구</span></li>
+          <li><b>내보내기</b><span>실제 폭 → DXF</span></li>
+        </ol>
         <span class="small">파일은 이 컴퓨터의 브라우저 안에서만 처리되며 외부로 전송되지 않습니다.</span>
       </div>
     </div>

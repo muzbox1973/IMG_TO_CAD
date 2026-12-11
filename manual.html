@@ -99,7 +99,7 @@
   <a class="sub" href="#s9-nodes">끝점 표시와 끊긴 끝</a>
   <a class="sub" href="#s9-sym">하우징 심벌 탭</a>
   <a href="#s10">10. 핀 구멍 배열</a>
-  <a href="#s11">11. 출력 크기와 DXF 저장</a>
+  <a href="#s11">11. 내보내기 (크기·DXF 저장)</a>
   <a href="#s12">12. 화면 모드</a>
   <a href="#s13">13. 단축키</a>
   <a href="#s14">14. 문제 해결</a>
@@ -150,40 +150,42 @@
   <h2 id="s4"><span class="no">4</span>각 부 명칭</h2>
   <div class="fig">
     <img src="docs/screen.png" alt="프로그램 전체 화면" width="1440" height="900" />
-    <span class="co" style="left:59.6%;top:3.1%">1</span>
-    <span class="co" style="left:69.2%;top:3.1%">2</span>
-    <span class="co" style="left:78.3%;top:3.1%">3</span>
+    <span class="co" style="left:57.6%;top:3.1%">1</span>
+    <span class="co" style="left:67.2%;top:3.1%">2</span>
+    <span class="co" style="left:76.4%;top:3.1%">3</span>
     <span class="co" style="left:88.1%;top:3.1%">4</span>
     <span class="co" style="left:95.5%;top:3.1%">5</span>
     <span class="co" style="left:10%;top:9.3%">6</span>
-    <span class="co" style="left:10%;top:68.1%">7</span>
-    <span class="co" style="left:32.6%;top:12.9%">8</span>
+    <span class="co" style="left:18%;top:89.2%">7</span>
+    <span class="co" style="left:24%;top:12.9%">8</span>
     <span class="co" style="left:39.6%;top:44%">9</span>
     <span class="co" style="left:91.6%;top:93.9%">10</span>
     <span class="co" style="left:76.4%;top:12.9%">11</span>
-    <span class="co" style="left:79.9%;top:77%">12</span>
+    <span class="co" style="left:79.9%;top:72%">12</span>
     <span class="co" style="left:31.3%;top:98.4%">13</span>
-    <span class="co" style="left:65.5%;top:8.9%">14</span>
-    <span class="co" style="left:47.9%;top:12.9%">15</span>
+    <span class="co" style="left:63.5%;top:8.9%">14</span>
+    <span class="co" style="left:49.4%;top:12.9%">15</span>
+    <span class="co" style="left:31%;top:18.1%">16</span>
   </div>
-  <div class="figcap">그림 1. 전체 화면 (다크 모드, 도면을 불러온 상태)</div>
+  <div class="figcap">그림 1. 전체 화면 (다크 모드, 도면을 불러와 [지우개] 도구를 고른 상태)</div>
   <table>
     <tr><th>번호</th><th>이름</th><th>기능</th></tr>
     <tr><td class="n">1</td><td>이미지·PDF 열기</td><td>컴퓨터에서 파일을 고릅니다. 미리보기 영역에 끌어다 놓아도 됩니다.</td></tr>
     <tr><td class="n">2</td><td>붙여넣기</td><td>복사한 이미지(캡처 등)를 불러옵니다. <kbd>Ctrl</kbd>+<kbd>V</kbd> 와 같습니다.</td></tr>
-    <tr><td class="n">3</td><td>DXF 다운로드</td><td>현재 결과를 DXF 파일로 저장합니다. 변환이 끝나야 켜집니다.</td></tr>
+    <tr><td class="n">3</td><td>편집 기록</td><td>되돌리기 · 다시 · 원본으로. 원본 편집과 CAD 편집을 하나의 기록으로 관리합니다. (탭마다 따로)</td></tr>
     <tr><td class="n">4</td><td>화면 모드</td><td>다크 · 미디엄 · 라이트 중에서 고릅니다. (12장)</td></tr>
     <tr><td class="n">5</td><td>설명서</td><td>이 설명서를 새 탭으로 엽니다.</td></tr>
-    <tr><td class="n">6</td><td>설정 사이드바</td><td>인식 설정·이미지 편집·핀 구멍 배열·출력 크기 항목. 제목을 누르면 접고 펼칩니다.</td></tr>
-    <tr><td class="n">7</td><td>결과 상세</td><td>선·호·원·핀 개수, 끊긴 끝점, 선 두께, 처리 시간을 보여줍니다.</td></tr>
+    <tr><td class="n">6</td><td>설정 사이드바</td><td>인식 설정 · 핀 구멍 배열. 제목을 누르면 접고 펼칩니다. PDF 를 열면 맨 위에 PDF 항목이 생깁니다.</td></tr>
+    <tr><td class="n">7</td><td>내보내기 패널</td><td>작업의 마지막 단계. 끊긴 끝 경고, 도면 실제 폭(mm), <b>DXF 다운로드</b>, 상세 수치. 지금 저장될 탭 이름이 오른쪽 위에 표시됩니다. (11장)</td></tr>
     <tr><td class="n">8</td><td>원본 도구 모음</td><td>원본 이미지를 고치는 도구 (8장). 좁은 화면에서는 아이콘만 보이고, 고른 도구는 이름이 함께 보입니다.</td></tr>
     <tr><td class="n">9</td><td>원본 미리보기</td><td>불러온 원본. 빨갛게 표시된 부분은 자동으로 지운 지시선·원문자입니다.</td></tr>
-    <tr><td class="n">10</td><td>결과 요약</td><td>DXF 미리보기 오른쪽 아래. 선·호·핀 개수 요약. 끊긴 끝이 있으면 빨간 <b>⚠ 끊긴 끝 N</b> 이 뜨고, 누르면 위치가 표시됩니다.</td></tr>
+    <tr><td class="n">10</td><td>결과 요약</td><td>선·호·핀 개수 요약. 끊긴 끝이 있으면 빨간 <b>⚠ 끊긴 끝 N</b> 이 뜨고, 누르면 위치가 표시됩니다.</td></tr>
     <tr><td class="n">11</td><td>CAD 도구 모음</td><td>결과 도면을 직접 고치는 도구 (9장).</td></tr>
     <tr><td class="n">12</td><td>DXF 미리보기</td><td>저장될 결과 도면. 휠로 확대, 드래그로 이동, 더블클릭으로 화면 맞춤.</td></tr>
     <tr><td class="n">13</td><td>상태 줄</td><td>지금 고른 도구의 사용법을 한 줄로 알려줍니다.</td></tr>
     <tr><td class="n">14</td><td>결과 탭</td><td>[전체 도면] 과 [심벌 N] 탭. [+ 심벌] 로 새 심벌 탭을 만듭니다. (9장 하우징 심벌 탭)</td></tr>
     <tr><td class="n">15</td><td>하우징 심벌 도구</td><td>원본에서 심벌로 쓸 영역을 드래그하면 오른쪽에 새 탭이 열립니다.</td></tr>
+    <tr><td class="n">16</td><td>도구 옵션 막대</td><td>고른 도구에 딸린 설정(지우개 크기, 자동 맞춤, 라운드 반지름 등)이 캔버스 왼쪽 위에 나타납니다. 옵션이 없는 도구에서는 숨겨집니다.</td></tr>
   </table>
 
   <h2 id="s5"><span class="no">5</span>빠른 시작</h2>
@@ -192,8 +194,8 @@
     <li><b>자동 변환 확인</b> — 불러오면 바로 변환됩니다. 오른쪽 DXF 미리보기와 머리의 결과 요약을 봅니다.</li>
     <li><b>끊긴 곳 확인</b> — 요약에 <b>⚠ 끊긴 끝</b> 이 있으면 눌러서 빨간 원 위치를 봅니다. [끊긴 선 잇기] 값을 올리거나 CAD [잇기] 도구로 고칩니다.</li>
     <li><b>필요하면 편집</b> — 남은 글자·잡티는 [영역 지우기], 빠진 핀은 [핀 구멍], 결과 수정은 CAD 도구로 합니다.</li>
-    <li><b>크기 맞추기</b> — [출력 크기]에 도면의 실제 폭(mm)을 넣으면 그 크기로 저장됩니다.</li>
-    <li><b>저장</b> — [DXF 다운로드]를 누릅니다.</li>
+    <li><b>크기 맞추기</b> — 사이드바 아래 [내보내기] 의 도면 실제 폭(mm)을 넣으면 그 크기로 저장됩니다.</li>
+    <li><b>저장</b> — 같은 [내보내기] 패널의 [DXF 다운로드]를 누릅니다.</li>
   </ol>
 
   <h2 id="s6"><span class="no">6</span>파일 불러오기</h2>
@@ -237,7 +239,7 @@
     <tr><th>도구</th><th>키</th><th>사용법</th></tr>
     <tr><td>이동</td><td><kbd>V</kbd></td><td>드래그: 화면 이동 · 휠: 확대/축소 · 더블클릭: 화면 맞춤</td></tr>
     <tr><td>영역 지우기</td><td><kbd>E</kbd></td><td>지울 부분을 사각형으로 드래그 → 흰색으로 지움. 결과 화면에서 드래그해도 같은 위치가 지워집니다.</td></tr>
-    <tr><td>지우개</td><td><kbd>B</kbd></td><td>문질러서 지움. 크기는 사이드바 [이미지 편집 › 지우개 크기].</td></tr>
+    <tr><td>지우개</td><td><kbd>B</kbd></td><td>문질러서 지움. 크기는 캔버스 위 옵션 막대에서 조절.</td></tr>
     <tr><td>선 그리기</td><td><kbd>L</kbd></td><td>끊긴 선을 원본에 그려 넣음. 수평/수직 자동 맞춤.</td></tr>
     <tr><td>핀 구멍</td><td><kbd>P</kbd></td><td>드래그: 사각형 추가(벽 중심에 자동 맞춤) · 클릭: 사각형 삭제</td></tr>
     <tr><td>핀 영역</td><td><kbd>G</kbd></td><td>핀을 넣을 빈 영역을 드래그 → 핀 배열이 그 높이 가운데에 놓입니다. (10장)</td></tr>
@@ -245,7 +247,8 @@
     <tr><td>하우징 심벌</td><td><kbd>S</kbd></td><td>심벌로 쓸 영역을 드래그 → 오른쪽에 새 탭이 열리고 그 부분만 따로 인식합니다. (9장)</td></tr>
     <tr><td>회전</td><td><kbd>R</kbd></td><td>왼쪽/오른쪽 90° 회전. (<kbd>R</kbd> 은 오른쪽)</td></tr>
   </table>
-  <p>편집 기록은 [되돌리기] <kbd>Ctrl</kbd>+<kbd>Z</kbd>, [다시] <kbd>Ctrl</kbd>+<kbd>Y</kbd>, 모두 취소는 사이드바 [원본으로] 입니다.</p>
+  <p>지우개 · 선 그리기 · 핀 구멍 · 핀 영역 도구를 고르면 캔버스 왼쪽 위에 그 도구의 옵션 막대가 나타납니다 (지우개 크기, 수평/수직 자동 맞춤, 벽 중심 맞춤, 핀 배열 설정 열기).</p>
+  <p>편집 기록은 [되돌리기] <kbd>Ctrl</kbd>+<kbd>Z</kbd>, [다시] <kbd>Ctrl</kbd>+<kbd>Y</kbd>, 모두 취소는 [원본으로] 입니다. 세 버튼 모두 머리(맨 위)에 있습니다.</p>
 
   <h2 id="s9"><span class="no">9</span>CAD 편집 도구</h2>
   <p>DXF 미리보기 위 도구 모음입니다. 결과 도면을 직접 고치며, 고친 내용은 설정을 바꿔 다시 변환해도 유지됩니다.</p>
@@ -255,7 +258,7 @@
     <tr><td>원</td><td><kbd>O</kbd></td><td>중심에서 바깥으로 드래그.</td></tr>
     <tr><td>호</td><td><kbd>A</kbd></td><td>시작점 → 경유점 → 끝점 차례로 3번 클릭.</td></tr>
     <tr><td>트림</td><td><kbd>T</kbd></td><td>잘라낼 부분을 클릭 → 다른 선과 만나는 점 사이(또는 끝까지)가 잘립니다.</td></tr>
-    <tr><td>라운드</td><td><kbd>F</kbd></td><td>선 두 개를 차례로 클릭(남길 쪽) → 사이드바의 [라운드 반지름] 으로 둥글게.</td></tr>
+    <tr><td>라운드</td><td><kbd>F</kbd></td><td>선 두 개를 차례로 클릭(남길 쪽) → 캔버스 위 옵션 막대의 [라운드 반지름] 으로 둥글게.</td></tr>
     <tr><td>잇기</td><td><kbd>J</kbd></td><td>두 부분을 차례로 클릭. 선↔선은 한 줄로 합치거나 모서리로 만나고, 선↔사각형은 클릭한 변까지 늘이거나 꼭짓점에 붙입니다.</td></tr>
     <tr><td>삭제</td><td><kbd>X</kbd> <kbd>Del</kbd></td><td>지울 선·호·원·사각형을 클릭.</td></tr>
     <tr><td>되돌리기 / 다시</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>원본 편집과 CAD 편집을 함께 되돌립니다.</td></tr>
@@ -276,7 +279,7 @@
     <li>왼쪽 원본에서 심벌로 쓸 부분을 사각형으로 드래그합니다.</li>
     <li>오른쪽에 <b>심벌 1</b> 탭이 새로 열리고, 고른 영역만 더 높은 해상도로 다시 인식합니다. 이때 왼쪽은 그 심벌 영역을 보여줍니다.</li>
     <li>CAD 도구(선·트림·잇기·삭제 등)와 원본 도구로 심벌을 다듬습니다. 편집과 되돌리기 기록은 <b>탭마다 따로</b> 남습니다.</li>
-    <li>[DXF 다운로드] 를 누르면 지금 보고 있는 탭만 <b>원본이름_symbolN.dxf</b> 로 저장됩니다. 심벌의 실제 크기는 그 탭의 [출력 크기] 에 따로 넣습니다.</li>
+    <li>[DXF 다운로드] 를 누르면 지금 보고 있는 탭만 <b>원본이름_symbolN.dxf</b> 로 저장됩니다. 심벌의 실제 크기는 그 탭에서 [내보내기] 의 실제 폭에 따로 넣습니다.</li>
   </ol>
   <ul>
     <li>[전체 도면] 탭으로 돌아가면 만든 심벌 영역이 보라색 점선 상자로 표시됩니다.</li>
@@ -286,16 +289,17 @@
   </ul>
 
   <h2 id="s10"><span class="no">10</span>핀 구멍 배열</h2>
-  <p>핀 구멍이 규칙적으로 늘어선 커넥터는 배열로 한 번에 넣을 수 있습니다. 사이드바 [핀 구멍 배열 자동 추가] 를 펼칩니다.</p>
+  <p>핀 구멍이 규칙적으로 늘어선 커넥터는 배열로 한 번에 넣을 수 있습니다. 사이드바 [핀 구멍 배열] 를 펼칩니다.</p>
   <ol class="steps">
     <li>[배열 (행 X 열)] 에 예: <b>2 X 6</b> 을 입력합니다.</li>
     <li>[인식값] 을 누르면 이미 인식된 핀에서 폭·높이·피치·세로 위치를 채워 줍니다. 직접 입력해도 됩니다.</li>
     <li>필요하면 원본 도구 [핀 영역] 으로 핀이 들어갈 빈 영역을 드래그해 세로 위치를 정합니다.</li>
     <li>[적용] 을 누르면 커넥터 외곽 폭의 <b>가운데</b>에 맞춰 사각형이 놓입니다. [지우기] 로 배열만 없앨 수 있습니다.</li>
   </ol>
-  <p>단위는 [출력 크기] 에 실제 폭을 넣었으면 mm, 아니면 px 입니다.</p>
+  <p>단위는 [내보내기] 에 실제 폭을 넣었으면 mm, 아니면 px 입니다.</p>
 
-  <h2 id="s11"><span class="no">11</span>출력 크기와 DXF 저장</h2>
+  <h2 id="s11"><span class="no">11</span>내보내기 (크기·DXF 저장)</h2>
+  <p>사이드바 맨 아래에 항상 고정된 [내보내기] 패널에서 합니다. 오른쪽 위 표시(예: <b>전체 도면</b>, <b>하우징 심벌 1</b>)가 지금 저장될 탭입니다.</p>
   <ul>
     <li>[도면 실제 폭 (mm)] 을 비워 두면 1 px = 1 mm 로 저장됩니다.</li>
     <li>실제 폭을 넣으면 도형 전체의 가로 폭이 그 값이 되도록 배율이 정해지고, 아래에 도면 크기가 mm 로 표시됩니다.</li>
@@ -343,7 +347,7 @@
     <tr><td>둥근 모서리가 각짐</td><td>호 변환 꺼짐 또는 허용오차 큼</td><td>[곡선을 호로 변환] 을 켜고 [단순화 허용오차] 를 낮춥니다.</td></tr>
     <tr><td>PDF 에서 벡터 모드를 고를 수 없음</td><td>스캔 PDF (선 정보 없음)</td><td>이미지로 인식 모드를 사용합니다.</td></tr>
     <tr><td>PDF 에 테두리·표가 같이 나옴</td><td>벡터 모드는 PDF 의 모든 선을 가져옴</td><td>[영역 지우기] 로 필요 없는 부분을 드래그합니다.</td></tr>
-    <tr><td>CAD 에서 크기가 다름</td><td>실제 폭 미입력 (1 px = 1 mm)</td><td>[출력 크기] 에 도면의 실제 폭(mm)을 넣고 다시 저장합니다.</td></tr>
+    <tr><td>CAD 에서 크기가 다름</td><td>실제 폭 미입력 (1 px = 1 mm)</td><td>[내보내기] 의 도면 실제 폭(mm)을 넣고 다시 저장합니다.</td></tr>
     <tr><td>붙여넣기가 안 됨</td><td>브라우저가 클립보드 접근을 막음</td><td>미리보기를 한 번 클릭한 뒤 <kbd>Ctrl</kbd>+<kbd>V</kbd> 를 누르거나, 이미지를 파일로 저장해 엽니다.</td></tr>
     <tr><td>화면이 너무 어둡거나 밝음</td><td>화면 모드</td><td>머리 오른쪽에서 미디엄 또는 라이트를 고릅니다.</td></tr>
   </table>

@@ -335,6 +335,10 @@ function updateStats() {
     r.info.vector ? ['입력', 'PDF 벡터'] : ['선 두께 추정', r.info.stroke.toFixed(2) + ' px'],
     ['처리 시간', r.info.ms + ' ms'],
   ];
+  $('expTab').textContent = activeDoc && activeDoc !== docs[0] ? activeDoc.title : '전체 도면';
+  $('expWarn').hidden = !nFree;
+  if (nFree) $('expWarn').innerHTML = `<svg class="ic"><use href="#i-warn"/></svg><span>끊긴 끝 ${nFree}곳 — 닫힌 외곽이 필요하면 저장 전에 확인</span><button class="btn sm" id="expShow">보기</button>`;
+  if (nFree) $('expShow').addEventListener('click', () => { if (!$('showNodes').checked) $('nodesBtn').click(); });
   $('stats').innerHTML = rows.map(([a, v]) => `<dt>${a}</dt><dd${a === '끊긴 끝점' && nFree ? ' class="warn"' : ''}>${v}</dd>`).join('');
   // 미리보기 머리의 결과 요약 — 끊긴 끝이 있으면 경고 칩 (누르면 끝점 표시)
   const parts = [[r.lines.length, '선'], [r.arcs.length, '호'], [r.circles.length, '원'], [pins, '핀']].filter(([n], i) => n || i < 2);
@@ -382,8 +386,6 @@ const redo = () => restore(state.redo, state.undo);
 function updateEditButtons() {
   $('undoEdit').disabled = !state.undo.length;
   $('redoEdit').disabled = !state.redo.length;
-  $('cadUndo').disabled = !state.undo.length;
-  $('cadRedo').disabled = !state.redo.length;
   $('resetEdits').disabled = !state.undo.length;
   $('gridClear').disabled = !state.edits.grid && !state.edits.area;
 }
@@ -403,19 +405,19 @@ $('resetEdits').addEventListener('click', () => {
 const HINTS = {
   pan: '이동 · 휠: 확대/축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 · Ctrl+V: 이미지 붙여넣기 · N: 끝점 표시 · 단축키 V E B L P C R',
   erase: '영역 지우기 · 지울 부분을 드래그하면 흰색으로 지우고 다시 변환합니다 · Esc: 이동 도구',
-  brush: '지우개 · 문지르면 지워집니다. 크기는 왼쪽 [지우개 크기] · Esc: 이동 도구',
+  brush: '지우개 · 문지르면 지워집니다. 크기는 캔버스 위 옵션 막대 · Esc: 이동 도구',
   line: '선 그리기 · 끊긴 선을 드래그로 이어 그립니다 (수평/수직 자동 맞춤) · Esc: 이동 도구',
   pin: '핀 구멍 · 드래그: 사각형 추가(벽 중심에 맞춤) · 클릭: 사각형 삭제 · Esc: 이동 도구',
   crop: '자르기 · 남길 영역을 드래그합니다 · Esc: 이동 도구',
   symbol: '하우징 심벌 · 심벌로 쓸 영역을 드래그하면 오른쪽에 새 탭이 열리고 그 부분만 따로 인식합니다. 심벌 탭에서 편집·DXF 저장 · Esc: 이동 도구',
-  area: '핀 영역 · 핀을 넣을 빈 영역을 드래그하면 연한 파란 사각형으로 표시되고, 왼쪽 [핀 구멍 배열]이 그 높이(세로 가운데)에 외곽 폭 가운데 정렬로 놓입니다 · Esc: 이동 도구',
+  area: '핀 영역 · 핀을 넣을 빈 영역을 드래그하면 연한 파란 사각형으로 표시되고, 왼쪽 [핀 구멍 배열] 설정대로 그 높이(세로 가운데)에 외곽 폭 가운데 정렬로 놓입니다 · Esc: 이동 도구',
   circle: '원 · 중심에서 바깥으로 드래그하면 결과 도면에 원이 추가됩니다 (선 끝점에 자동 맞춤) · Esc: 이동 도구',
   arc: '호 · 시작점 → 경유점 → 끝점을 차례로 클릭합니다 · Esc: 취소',
   cline: 'CAD 선 · 드래그로 결과 도면에 선을 그립니다 (끝점·수평/수직 자동 맞춤) · Esc: 이동 도구',
   trim: '트림 · 잘라낼 부분을 클릭하면 다른 선과 만나는 점 사이(또는 끝까지)가 잘립니다 · Esc: 이동 도구',
   join: '잇기 · 두 부분을 차례로 클릭 — 선↔선: 한 줄로 합치거나 모서리로 만남, 선↔사각형: 클릭한 변까지 늘이거나 모서리(꼭짓점 근처 클릭)에 연결 · Esc: 취소',
   delete: '삭제 · 지울 선·호·원·사각형을 클릭합니다 · Esc: 이동 도구',
-  fillet: '모서리 라운드 · 둥글게 할 선 두 개를 차례로 클릭합니다 (남길 쪽을 클릭). 반지름은 왼쪽 [라운드 반지름] · Esc: 취소',
+  fillet: '모서리 라운드 · 둥글게 할 선 두 개를 차례로 클릭합니다 (남길 쪽을 클릭). 반지름은 캔버스 위 옵션 막대 · Esc: 취소',
 };
 function setTool(t) {
   if (t !== 'pan' && !state.res) { toast('먼저 이미지를 불러오세요'); return; }
@@ -424,6 +426,12 @@ function setTool(t) {
   state.tool = t;
   state.pick = [];
   views.dataset.tool = t;
+  // 고른 도구의 옵션만 캔버스 위 막대에 표시
+  for (const bar of document.querySelectorAll('.optbar')) {
+    let any = false;
+    bar.querySelectorAll('[data-for]').forEach((el) => { const on = el.dataset.for.split(' ').includes(t); el.hidden = !on; any ||= on; });
+    bar.hidden = !any;
+  }
   document.querySelectorAll('.tool[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
   $('foot').textContent = HINTS[t] + ' — 모든 처리는 브라우저 안에서만 이뤄집니다.';
   draw();
@@ -632,8 +640,6 @@ function clickJoin(p) {
   const jtol = Math.max(3, 1.5 * (state.res?.info?.stroke || 2));
   commitOp({ type: 'join', p1: first, p2: p, tol: pickTol(), jtol }, '두 부분을 이었습니다', '이을 수 없습니다');
 }
-$('cadUndo').addEventListener('click', () => undo());
-$('cadRedo').addEventListener('click', () => redo());
 
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
@@ -1137,3 +1143,5 @@ function createSymbol(a, b) {
   toast(`${d.title} 탭을 만들었습니다 — 이 탭의 편집·DXF 저장은 심벌에만 적용됩니다`);
 }
 resetDocs();
+
+$('openGrid').addEventListener('click', () => { const d = $('gridSec'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
