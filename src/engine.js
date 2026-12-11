@@ -1,4 +1,4 @@
-// IMG → DXF 벡터화 엔진 (순수 JS, 브라우저/워커/Node 공용)
+// ConnTrace 벡터화 엔진 (순수 JS, 브라우저/워커/Node 공용)
 // 입력: 업스케일된 RGBA 이미지 + 배율 k
 // 출력: 원본 픽셀 좌표계(y 아래 방향)의 lines / arcs / circles / rects
 

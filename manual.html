@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
-<title>사용 설명서 · IMG → DXF 변환기</title>
+<title>사용 설명서 · ConnTrace</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111a24'/><path d='M7 23V9h18v14z M11 13h4v6h-4z M17 13h4v6h-4z' fill='none' stroke='%2337e2a0' stroke-width='2'/></svg>" />
 <script src="src/theme.js"></script>
 <link rel="stylesheet" href="style.css" />
@@ -110,8 +110,9 @@
 
 <article>
   <div class="cover">
-    <div class="model">MODEL · IMG-DXF · WEB</div>
-    <h1>IMG → DXF 변환기 사용 설명서</h1>
+    <div class="model">MODEL · CONNTRACE · WEB</div>
+    <h1>ConnTrace 사용 설명서</h1>
+    <p class="lead">커넥터 도면(이미지·PDF)을 DXF 로 바꾸는 웹 프로그램</p>
     <p>커넥터 도면 이미지·PDF 를 CAD 용 DXF 파일로 바꾸는 웹 프로그램</p>
     <p>사용 전에 이 설명서를 읽고, 필요할 때 다시 볼 수 있도록 보관하세요. 오른쪽 위 [인쇄] 로 PDF 로 저장할 수 있습니다.</p>
   </div>
@@ -297,14 +298,15 @@
   <ol class="steps">
     <li>원본 도구 모음의 [하우징 심벌] (<kbd>S</kbd>) 을 누르거나, 결과 탭 줄의 [+ 심벌] 을 누릅니다.</li>
     <li>왼쪽 원본에서 심벌로 쓸 부분을 사각형으로 드래그합니다.</li>
-    <li>오른쪽에 <b>심벌 1</b> 탭이 새로 열리고, 고른 영역만 더 높은 해상도로 다시 인식합니다. 이때 왼쪽은 그 심벌 영역을 보여줍니다.</li>
+    <li>오른쪽에 <b>심벌 1</b> 탭이 새로 열립니다. 왼쪽은 그 심벌 영역을 보여줍니다.<br>· <b>PDF 벡터 모드</b>: 전체 도면의 변환 결과를 그 영역에서 그대로 잘라 옵니다. 다시 인식하지 않으므로 품질이 전체 도면과 같습니다.<br>· <b>이미지</b>: 고른 영역만 더 높은 해상도로 다시 인식합니다. PDF 에서 만든 심벌이면 PDF 원본에서 고해상도로 다시 그려 인식합니다.</li>
     <li>CAD 도구(선·트림·잇기·삭제 등)와 원본 도구로 심벌을 다듬습니다. 편집과 되돌리기 기록은 <b>탭마다 따로</b> 남습니다.</li>
     <li>[DXF 다운로드] 를 누르면 지금 보고 있는 탭만 <b>원본이름_symbolN.dxf</b> 로 저장됩니다. 심벌의 실제 크기는 그 탭에서 [내보내기] 의 실제 폭에 따로 넣습니다.</li>
   </ol>
   <ul>
     <li>[전체 도면] 탭으로 돌아가면 만든 심벌 영역이 보라색 점선 상자로 표시됩니다.</li>
     <li>전체 도면에서 지운 지시선·원문자·글자는 심벌에서도 지워진 채로 시작합니다.</li>
-    <li>PDF 벡터 모드에서는 영역 안의 도형을 그대로 가져오고, 영역 경계를 지나는 선은 경계에서 잘라 가져옵니다.</li>
+    <li>PDF 벡터 모드에서는 영역 안의 선·호·원·사각형을 그대로 가져옵니다. 영역 경계를 지나는 선과 호·원은 경계에서 잘라 안쪽 부분만 가져옵니다.</li>
+    <li>PDF 에서 만든 심벌 탭은 사이드바 PDF 칸에서 [벡터 그대로] / [이미지로 인식] 을 바꿀 수 있습니다. 글자가 선으로 그려진 PDF 에서 글자 선을 없애려면 [이미지로 인식] 을 고르거나 [영역 지우기] 로 지웁니다.</li>
     <li>탭의 ×로 닫을 수 있습니다. 편집한 내용이 있으면 닫기 전에 확인을 묻습니다. 새 파일을 열면 심벌 탭은 모두 닫힙니다.</li>
   </ul>
 
@@ -331,7 +333,7 @@
   <table>
     <tr><th>모드</th><th>특징 · 권장 환경</th></tr>
     <tr><td>☾ 다크</td><td>기본값. 어두운 사무실·장시간 작업. DXF 미리보기는 CAD 처럼 검은 바탕에 흰 선.</td></tr>
-    <tr><td>◐ 미디엄</td><td>회색 톤. 다크는 너무 어둡고 라이트는 눈부실 때.</td></tr>
+    <tr><td>◐ 미디엄</td><td>밝은 회색 톤. 다크는 너무 어둡고 라이트는 눈부실 때.</td></tr>
     <tr><td>☀ 라이트</td><td>밝은 사무실·발표·화면 캡처용. DXF 미리보기도 흰 바탕에 검은 선.</td></tr>
   </table>
 
@@ -405,7 +407,7 @@
     <tr><td>라운드(필렛)</td><td>두 선이 만나는 모서리를 호로 둥글게 하기</td></tr>
   </table>
 
-  <div class="foot2">IMG → DXF 변환기 · 이 설명서는 프로그램과 함께 제공되며 오프라인 인쇄가 가능합니다. 모든 처리는 브라우저 안에서만 이뤄집니다.</div>
+  <div class="foot2">ConnTrace (커넥터 도면 DXF 변환기) · 이 설명서는 프로그램과 함께 제공되며 오프라인 인쇄가 가능합니다. 모든 처리는 브라우저 안에서만 이뤄집니다.</div>
 </article>
 </div>
 <script src="src/manual-page.js"></script>

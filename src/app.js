@@ -1126,7 +1126,8 @@ function clipLine(l, x0, y0, x1, y1) {
     const r = q / p;
     if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
   }
-  if ((t1 - t0) * Math.hypot(dx, dy) < 1) return null;
+  if (t0 === 0 && t1 === 1) return l; // 영역 안에 다 들어간 선은 길이와 상관없이 그대로 (PDF 곡선·글자는 1px 미만 조각이 많음)
+  if ((t1 - t0) * Math.hypot(dx, dy) < 0.05) return null;
   return { ...l, x1: l.x1 + t0 * dx, y1: l.y1 + t0 * dy, x2: l.x1 + t1 * dx, y2: l.y1 + t1 * dy };
 }
 // 호를 사각 영역 안쪽 부분들로 자름 (경계를 넘는 큰 호·원도 안쪽 조각은 남김)
