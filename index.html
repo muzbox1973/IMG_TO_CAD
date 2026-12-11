@@ -41,6 +41,9 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></symbol>
     <symbol id="i-half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-symbol" viewBox="0 0 24 24"><path d="M3 9h4V6h10v3h4v10H3z"/><path d="M7 13h3v3H7zM14 13h3v3h-3z"/><path d="M1.5 3.5h4M1.5 3.5v4M22.5 3.5h-4M22.5 3.5v4" opacity=".6"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 15.5h17M14 15.5v4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
   </defs>
 </svg>
@@ -163,7 +166,7 @@
   <section class="views" id="views">
     <div class="view">
       <div class="view-head">
-        <span class="vh-title">변환 전 · 원본</span>
+        <span class="vh-title" id="srcTitle">변환 전 · 원본</span>
         <label class="check sm"><input id="showRemoved" type="checkbox" checked /> 제거 영역 표시</label>
       </div>
       <div class="tools" id="tools">
@@ -184,14 +187,16 @@
           <button class="tool act" id="rotL" title="왼쪽으로 90° 회전"><svg class="ic"><use href="#i-rotl"/></svg></button>
           <button class="tool act" id="rotR" title="오른쪽으로 90° 회전 (R)"><svg class="ic"><use href="#i-rotr"/></svg></button>
         </div>
+        <div class="tgrp">
+          <button class="tool" data-tool="symbol" title="하우징 심벌 (S): 심벌로 쓸 영역을 드래그 → 오른쪽 새 탭에서 심벌만 따로 편집·저장"><svg class="ic"><use href="#i-symbol"/></svg><span class="lbl">하우징 심벌</span></button>
+        </div>
       </div>
       <canvas id="cvSrc"></canvas>
     </div>
     <div class="view dark">
-      <div class="view-head">
-        <span class="vh-title">변환 후 · DXF</span>
-        <span class="sum" id="sumChip"></span>
-        <label class="check sm"><input id="ghost" type="checkbox" /> 원본 겹쳐보기</label>
+      <div class="view-head has-tabs">
+        <div class="doctabs" id="docTabs" role="tablist" aria-label="결과 도면 탭"></div>
+        <label class="check sm" title="원본 이미지를 결과 위에 흐리게 겹쳐 봅니다"><input id="ghost" type="checkbox" /> 겹쳐보기</label>
         <input id="showNodes" type="checkbox" hidden />
       </div>
       <div class="tools" id="cadTools">
@@ -219,6 +224,7 @@
         </div>
       </div>
       <canvas id="cvDst"></canvas>
+      <div class="sum" id="sumChip" aria-live="polite"></div>
     </div>
     <div class="drop" id="drop">
       <div class="drop-box">

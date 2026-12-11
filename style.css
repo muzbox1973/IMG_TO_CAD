@@ -138,6 +138,12 @@ input[type=number]:hover, input[type=text]:hover { border-color: var(--line-stro
 .view canvas:active { cursor: grabbing; }
 
 /* 결과 요약 칩 */
+.view.dark { position: relative; }
+.view > .sum:empty { display: none; }
+.view > .sum {
+  position: absolute; right: 10px; bottom: 10px; max-width: calc(100% - 20px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.18);
+}
 .sum { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; }
 .sum b { color: var(--text); font-weight: 700; }
 .sum .dot { opacity: .5; }
@@ -148,6 +154,28 @@ input[type=number]:hover, input[type=text]:hover { border-color: var(--line-stro
 .sum .warnchip .ic { width: 13px; height: 13px; }
 .sum .warnchip:hover { border-color: var(--warn); }
 .sum .okchip { color: var(--accent-ink); font-weight: 700; }
+
+/* 결과 도면 탭 (전체 도면 · 하우징 심벌 N) */
+.view-head.has-tabs { padding-left: 6px; align-items: stretch; }
+.view-head.has-tabs > .sum, .view-head.has-tabs > .check { align-self: center; }
+.doctabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.doctabs::-webkit-scrollbar { display: none; }
+.dtab {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 12px; flex: none;
+  border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent;
+  color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; margin-bottom: -1px; position: relative;
+}
+.dtab:hover { color: var(--text); background: var(--hover); }
+.dtab[aria-selected="true"] { background: var(--toolbar); color: var(--text); border-color: var(--line); }
+.dtab .ic { width: 14px; height: 14px; }
+.dtab.main { padding-right: 12px; }
+.dtab.sym[aria-selected="true"] .ic:first-child { color: var(--accent2); }
+.dtab .x { display: inline-flex; padding: 3px; border-radius: 4px; color: var(--muted); }
+.dtab .x:hover { background: var(--warn-bg); color: var(--warn); }
+.dtab .x .ic { width: 12px; height: 12px; }
+.dtab-add { display: inline-flex; align-items: center; gap: 4px; height: 24px; margin: 0 0 6px 4px; padding: 0 8px; flex: none; border: 1px dashed var(--line-strong); border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.dtab-add:hover { color: var(--accent2); border-color: var(--accent2); }
+.dtab-add .ic { width: 13px; height: 13px; }
 
 /* 도구 모음 — 기능 묶음(tgrp) 단위로 줄바꿈. 좁으면 아이콘만, 선택된 도구는 이름도 표시 */
 .tools {
@@ -177,7 +205,7 @@ input[type=number]:hover, input[type=text]:hover { border-color: var(--line-stro
   .tool { padding: 0 7px; }
 }
 
-.views[data-tool="erase"] canvas, .views[data-tool="line"] canvas, .views[data-tool="pin"] canvas, .views[data-tool="crop"] canvas, .views[data-tool="circle"] canvas, .views[data-tool="cline"] canvas, .views[data-tool="trim"] canvas, .views[data-tool="join"] canvas, .views[data-tool="delete"] canvas, .views[data-tool="area"] canvas, .views[data-tool="arc"] canvas, .views[data-tool="fillet"] canvas { cursor: crosshair; }
+.views[data-tool="erase"] canvas, .views[data-tool="line"] canvas, .views[data-tool="pin"] canvas, .views[data-tool="crop"] canvas, .views[data-tool="circle"] canvas, .views[data-tool="cline"] canvas, .views[data-tool="trim"] canvas, .views[data-tool="join"] canvas, .views[data-tool="delete"] canvas, .views[data-tool="area"] canvas, .views[data-tool="arc"] canvas, .views[data-tool="fillet"] canvas, .views[data-tool="symbol"] canvas { cursor: crosshair; }
 .views[data-tool="brush"] canvas { cursor: none; }
 .views.pinmode canvas { cursor: crosshair; }
 

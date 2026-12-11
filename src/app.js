@@ -44,6 +44,7 @@ function cloneCanvas(src, w = src.width, h = src.height) {
 }
 
 function loadCanvas(c, name) {
+  resetDocs();
   state.original = c;
   state.work = cloneCanvas(c);
   state.name = (name || 'drawing').replace(/\.[^.]+$/, '');
@@ -219,6 +220,7 @@ function rasterize(src) {
 async function run() {
   if (!state.work) return;
   const id = ++state.job;
+  state.dirty = true;
   $('busy').hidden = false;
   // 표시 갱신 기회만 주고 진행 (rAF 는 백그라운드 탭에서 멈추므로 사용하지 않음)
   await new Promise((r) => setTimeout(r, 30));
@@ -231,6 +233,7 @@ async function run() {
       info: { threshold: 0, stroke: 1, k: 1, ms: Math.round(performance.now() - t0), vector: true },
     };
     state.removedCanvas = null;
+    state.dirty = false;
     $('busy').hidden = true;
     $('download').disabled = false;
     if (!state.gridGuessed) { fillGridInputs(guessGrid(state.res)); state.gridGuessed = true; }
@@ -266,6 +269,7 @@ async function run() {
   }
   if (id !== state.job) return;
   state.res = res;
+  state.dirty = false;
   state.removedCanvas = maskCanvas(res.removed, res.maskW, res.maskH);
   $('busy').hidden = true;
   $('download').disabled = false;
@@ -403,6 +407,7 @@ const HINTS = {
   line: '선 그리기 · 끊긴 선을 드래그로 이어 그립니다 (수평/수직 자동 맞춤) · Esc: 이동 도구',
   pin: '핀 구멍 · 드래그: 사각형 추가(벽 중심에 맞춤) · 클릭: 사각형 삭제 · Esc: 이동 도구',
   crop: '자르기 · 남길 영역을 드래그합니다 · Esc: 이동 도구',
+  symbol: '하우징 심벌 · 심벌로 쓸 영역을 드래그하면 오른쪽에 새 탭이 열리고 그 부분만 따로 인식합니다. 심벌 탭에서 편집·DXF 저장 · Esc: 이동 도구',
   area: '핀 영역 · 핀을 넣을 빈 영역을 드래그하면 연한 파란 사각형으로 표시되고, 왼쪽 [핀 구멍 배열]이 그 높이(세로 가운데)에 외곽 폭 가운데 정렬로 놓입니다 · Esc: 이동 도구',
   circle: '원 · 중심에서 바깥으로 드래그하면 결과 도면에 원이 추가됩니다 (선 끝점에 자동 맞춤) · Esc: 이동 도구',
   arc: '호 · 시작점 → 경유점 → 끝점을 차례로 클릭합니다 · Esc: 취소',
@@ -415,6 +420,7 @@ const HINTS = {
 function setTool(t) {
   if (t !== 'pan' && !state.res) { toast('먼저 이미지를 불러오세요'); return; }
   if (state.mode === 'vector' && ['brush', 'line', 'crop'].includes(t)) { toast('PDF 벡터 모드에서는 오른쪽 CAD 도구를 쓰세요'); return; }
+  if (t === 'symbol' && activeDoc !== docs[0]) { switchDoc(docs[0]); toast('전체 도면에서 심벌 영역을 고르세요'); }
   state.tool = t;
   state.pick = [];
   views.dataset.tool = t;
@@ -636,7 +642,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { state.draft = null; if (state.pick && state.pick.length) { state.pick = []; draw(); return; } setTool('pan'); return; }
-  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area', d: 'cline', t: 'trim', j: 'join', x: 'delete', delete: 'delete' };
+  const map = { v: 'pan', e: 'erase', b: 'brush', l: 'line', p: 'pin', c: 'crop', o: 'circle', a: 'arc', f: 'fillet', g: 'area', s: 'symbol', d: 'cline', t: 'trim', j: 'join', x: 'delete', delete: 'delete' };
   if (map[key]) setTool(map[key]);
   if (key === 'r' && state.mode !== 'vector') rotate(1);
   if (key === 'n') $('nodesBtn').click();
@@ -733,6 +739,17 @@ function prep(cv) {
 
 function drawOverlay(g, r, v) {
   const t = state.tool;
+  if (activeDoc === docs[0]) {
+    g.font = `${12 / v.s}px "Segoe UI", sans-serif`;
+    for (const d of docs) if (d.box) {
+      const b = d.box;
+      g.strokeStyle = '#a78bfa'; g.lineWidth = 1.5 / v.s; g.setLineDash([6 / v.s, 4 / v.s]);
+      g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); g.setLineDash([]);
+      const w = g.measureText(d.title).width + 8 / v.s;
+      g.fillStyle = '#a78bfa'; g.fillRect(b.x0, b.y0 - 16 / v.s, w, 16 / v.s);
+      g.fillStyle = '#fff'; g.fillText(d.title, b.x0 + 4 / v.s, b.y0 - 4 / v.s);
+    }
+  }
   const ar = state.edits.area;
   if (ar) {
     g.fillStyle = 'rgba(76,195,255,.16)'; g.fillRect(ar.x0, ar.y0, ar.x1 - ar.x0, ar.y1 - ar.y0);
@@ -756,7 +773,7 @@ function drawOverlay(g, r, v) {
       g.beginPath(); g.moveTo(d.a[0], d.a[1]); g.lineTo(b[0], b[1]); g.stroke();
     } else {
       const q = normBox(d.a, d.b);
-      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'], area: ['rgba(76,195,255,.16)', '#4cc3ff'] }[d.kind];
+      const col = { erase: ['rgba(255,77,109,.18)', '#ff4d6d'], crop: ['rgba(76,195,255,.10)', '#4cc3ff'], pin: ['rgba(255,181,71,.12)', '#ffb547'], area: ['rgba(76,195,255,.16)', '#4cc3ff'], symbol: ['rgba(167,139,250,.14)', '#a78bfa'] }[d.kind];
       if (d.kind === 'crop') {
         // 잘려나갈 바깥을 어둡게
         g.fillStyle = 'rgba(0,0,0,.45)';
@@ -994,6 +1011,7 @@ for (const cv of [cvSrc, cvDst]) {
       if (t === 'erase') eraseBox(d.a, p);
       else if (t === 'line') drawLine(d.a, p);
       else if (t === 'crop') cropBox(d.a, p);
+      else if (t === 'symbol') createSymbol(d.a, p);
       else if (t === 'area') setArea(d.a, p);
     }
     draw();
@@ -1003,3 +1021,119 @@ for (const cv of [cvSrc, cvDst]) {
 new ResizeObserver(() => draw()).observe(views);
 labels();
 updateEditButtons();
+
+// ───────── 결과 도면 탭 (전체 도면 · 하우징 심벌) ─────────
+// 탭마다 원본·결과·편집 이력·보기를 따로 가짐. 바꿀 때 state 의 해당 값들을 통째로 교체
+const DOC_KEYS = ['pdf', 'vec', 'mode', 'original', 'work', 'name', 'res', 'removedCanvas', 'view', 'dark', 'edits', 'undo', 'redo', 'gridGuessed', 'gridPx', 'dirty'];
+let docs = [], activeDoc = null, symSeq = 0;
+function resetDocs() {
+  docs = [{ id: 0, title: '전체 도면', data: null }];
+  activeDoc = docs[0]; symSeq = 0;
+  renderTabs();
+}
+function saveDoc(d) {
+  d.data = Object.fromEntries(DOC_KEYS.map((k) => [k, state[k]]));
+  d.realWidth = $('realWidth').value;
+}
+function switchDoc(d) {
+  if (d === activeDoc) return;
+  if (activeDoc) saveDoc(activeDoc);
+  activeDoc = d;
+  Object.assign(state, d.data);
+  state.job++; state.draft = null; state.pick = []; state.hover = null;
+  $('realWidth').value = d.realWidth || '';
+  $('busy').hidden = true;
+  $('srcTitle').textContent = d.box ? `원본 · ${d.title} 영역` : '변환 전 · 원본';
+  if (state.tool === 'symbol' && d !== docs[0]) setTool('pan');
+  updateEditButtons(); updateModeUI(); renderTabs();
+  if (state.gridPx) fillGridInputs(state.gridPx);
+  if (!state.res || state.dirty) run(); else { updateStats(); draw(); }
+}
+function renderTabs() {
+  const el = $('docTabs');
+  if (!el) return;
+  el.innerHTML = docs.map((d, i) => `<button class="dtab ${i ? 'sym' : 'main'}" role="tab" data-i="${i}" aria-selected="${d === activeDoc}" title="${i ? d.title + ' — 이 심벌만 따로 편집·DXF 저장' : 'DXF · 불러온 도면 전체'}">` +
+    `<svg class="ic"><use href="#${i ? 'i-symbol' : 'i-sheet'}"/></svg>${i ? '심벌 ' + d.id : '전체 도면'}` +
+    (i ? `<span class="x" data-close="${i}" title="탭 닫기"><svg class="ic"><use href="#i-close"/></svg></span>` : '') + '</button>').join('') +
+    `<button class="dtab-add" id="addSym" title="원본에서 하우징 심벌 영역을 드래그해 새 탭으로 (S)"><svg class="ic"><use href="#i-symbol"/></svg>+ 심벌</button>`;
+}
+$('docTabs').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-close]');
+  if (x) { closeDoc(docs[+x.dataset.close]); return; }
+  if (e.target.closest('#addSym')) { if (!state.work) { toast('먼저 이미지를 불러오세요'); return; } setTool('symbol'); toast('왼쪽 원본에서 하우징 심벌 영역을 드래그하세요'); return; }
+  const b = e.target.closest('.dtab');
+  if (b) switchDoc(docs[+b.dataset.i]);
+});
+function closeDoc(d) {
+  if (!d || d === docs[0]) return;
+  const edited = (d === activeDoc ? state.undo : d.data.undo).length;
+  if (edited && !confirm(`${d.title} 탭을 닫을까요? 이 탭에서 편집한 내용은 사라집니다.`)) return;
+  if (d === activeDoc) switchDoc(docs[0]);
+  docs = docs.filter((x) => x !== d);
+  renderTabs(); draw();
+}
+// 선을 사각 영역 안쪽 부분만 남김 (Liang–Barsky). 영역 밖이면 null
+function clipLine(l, x0, y0, x1, y1) {
+  const dx = l.x2 - l.x1, dy = l.y2 - l.y1;
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, l.x1 - x0], [dx, x1 - l.x1], [-dy, l.y1 - y0], [dy, y1 - l.y1]]) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return null; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  if ((t1 - t0) * Math.hypot(dx, dy) < 1) return null;
+  return { ...l, x1: l.x1 + t0 * dx, y1: l.y1 + t0 * dy, x2: l.x1 + t1 * dx, y2: l.y1 + t1 * dy };
+}
+function createSymbol(a, b) {
+  if (activeDoc !== docs[0]) return;
+  const r = normBox(a, b);
+  const pad = Math.max(4, Math.round(2 * (state.res?.info?.stroke || 2)));
+  const x0 = Math.max(0, Math.floor(r.x0) - pad), y0 = Math.max(0, Math.floor(r.y0) - pad);
+  const x1 = Math.min(state.work.width, Math.ceil(r.x1) + pad), y1 = Math.min(state.work.height, Math.ceil(r.y1) + pad);
+  if (x1 - x0 < 12 || y1 - y0 < 12) { toast('심벌 영역이 너무 작습니다'); return; }
+  const W = x1 - x0, H = y1 - y0;
+  const crop = document.createElement('canvas');
+  crop.width = W; crop.height = H;
+  const g = crop.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.drawImage(state.work, -x0, -y0);
+  // 전체 도면에서 지운 부분(지시선·원문자·글자)은 하얗게 — 영역이 지시선을 중간에서 잘라도 남지 않게
+  if (state.mode !== 'vector' && state.removedCanvas && state.res && $('removeAnnotations').checked) {
+    const m = document.createElement('canvas');
+    m.width = state.work.width; m.height = state.work.height;
+    const mg = m.getContext('2d');
+    for (const [dx, dy] of [[0, 0], [-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) mg.drawImage(state.removedCanvas, dx, dy, m.width, m.height); // 가장자리 잔상까지 덮게 살짝 넓힘
+    mg.globalCompositeOperation = 'source-in'; mg.fillStyle = '#fff'; mg.fillRect(0, 0, m.width, m.height);
+    g.drawImage(m, -x0, -y0);
+  }
+  let vec = null;
+  if (state.mode === 'vector' && state.res) {
+    // 벡터: 영역 안(여유 포함)에 들어간 도형만 옮겨옴 (전체 도면에서 편집한 결과 기준)
+    const f = final(), inB = (x, y) => x >= x0 - 0.5 && x <= x1 + 0.5 && y >= y0 - 0.5 && y <= y1 + 0.5;
+    const T = (o, ks) => { const c = { ...o }; for (const [kx, ky] of ks) { c[kx] -= x0; c[ky] -= y0; } return c; };
+    const arcIn = (q) => { const e = arcEnds(q); return inB(...e[0]) && inB(...e[1]) && inB(q.cx, q.cy) || (inB(q.cx - q.r, q.cy - q.r) && inB(q.cx + q.r, q.cy + q.r)); };
+    vec = {
+      lines: f.lines.map((l) => clipLine(l, x0, y0, x1, y1)).filter(Boolean).map((l) => T(l, [['x1', 'y1'], ['x2', 'y2']])),
+      arcs: f.arcs.filter(arcIn).map((q) => T(q, [['cx', 'cy']])),
+      circles: f.circles.filter((q) => inB(q.cx - q.r, q.cy - q.r) && inB(q.cx + q.r, q.cy + q.r)).map((q) => T(q, [['cx', 'cy']])),
+      rects: f.rects.filter((q) => inB(q.x0, q.y0) && inB(q.x1, q.y1)).map((q) => T(q, [['x0', 'y0'], ['x1', 'y1']])),
+      width: W, height: H,
+    };
+    if (!(vec.lines.length + vec.arcs.length + vec.circles.length + vec.rects.length)) { toast('영역 안에 완전히 들어간 도형이 없습니다'); return; }
+  }
+  saveDoc(activeDoc);
+  const n = ++symSeq;
+  const d = {
+    id: n, title: `하우징 심벌 ${n}`, box: { x0, y0, x1, y1 }, realWidth: '',
+    data: {
+      pdf: null, vec, mode: vec ? 'vector' : 'raster', original: crop, work: cloneCanvas(crop),
+      name: `${state.name}_symbol${n}`, res: null, removedCanvas: null, view: null, dark: null,
+      edits: newEdits(), undo: [], redo: [], gridGuessed: false, gridPx: null, dirty: true,
+    },
+  };
+  docs.push(d);
+  setTool('pan');
+  switchDoc(d);
+  toast(`${d.title} 탭을 만들었습니다 — 이 탭의 편집·DXF 저장은 심벌에만 적용됩니다`);
+}
+resetDocs();
